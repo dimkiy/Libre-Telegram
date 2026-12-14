@@ -153,14 +153,22 @@ public final class PrizmaFeedKit {
         org.telegram.messenger.PrizmaJobs.disk(() -> {
             try {
                 org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(false);
-                data.writeInt32(2);
+                data.writeInt32(3);
                 data.writeInt32(now);
                 data.writeInt32(chatsCopy.size());
                 for (TLRPC.Chat c : chatsCopy) c.serializeToStream(data);
                 data.writeInt32(copy.size());
                 for (ArrayList<TLRPC.Message> g : copy) {
                     data.writeInt32(g.size());
-                    for (TLRPC.Message m : g) m.serializeToStream(data);
+                    for (TLRPC.Message m : g) {
+                        org.telegram.tgnet.SerializedData entry = new org.telegram.tgnet.SerializedData(false);
+                        try {
+                            m.serializeToStream(entry);
+                            data.writeByteArray(entry.toByteArray());
+                        } finally {
+                            entry.cleanup();
+                        }
+                    }
                 }
                 byte[] bytes = data.toByteArray();
                 data.cleanup();
@@ -189,26 +197,36 @@ public final class PrizmaFeedKit {
                         int read = 0;
                         while (read < bytes.length) {
                             int n = in.read(bytes, read, bytes.length - read);
-                            if (n < 0) break;
+                            if (n < 0) throw new java.io.EOFException();
                             read += n;
                         }
                     }
                     org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(bytes);
-                    if (data.readInt32(false) == 2) {
+                    if (data.readInt32(true) == 3) {
                         Cached c = new Cached();
                         c.savedAt = data.readInt32(false);
-                        int chats = data.readInt32(false);
+                        int chats = data.readInt32(true);
+                        if (chats < 0 || chats > 4096) throw new java.io.IOException();
                         for (int i = 0; i < chats; i++) {
                             TLRPC.Chat chat = TLRPC.Chat.TLdeserialize(data, data.readInt32(false), false);
                             if (chat != null) c.chats.add(chat);
                         }
-                        int groups = data.readInt32(false);
+                        int groups = data.readInt32(true);
+                        if (groups < 0 || groups > 80) throw new java.io.IOException();
                         for (int i = 0; i < groups; i++) {
-                            int n = data.readInt32(false);
+                            int n = data.readInt32(true);
+                            if (n < 0 || n > 100) throw new java.io.IOException();
                             ArrayList<TLRPC.Message> g = new ArrayList<>();
                             for (int j = 0; j < n; j++) {
-                                TLRPC.Message m = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                                if (m != null) g.add(m);
+                                byte[] raw = data.readByteArray(true);
+                                if (raw == null || raw.length < 4) throw new java.io.IOException();
+                                org.telegram.tgnet.SerializedData entry = new org.telegram.tgnet.SerializedData(raw);
+                                try {
+                                    TLRPC.Message m = TLRPC.Message.TLdeserialize(entry, entry.readInt32(true), true);
+                                    if (m != null) g.add(m);
+                                } finally {
+                                    entry.cleanup();
+                                }
                             }
                             if (!g.isEmpty()) c.groups.add(g);
                         }

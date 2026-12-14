@@ -1,5 +1,7 @@
 package org.telegram.ui.Components;
 
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+
 import org.telegram.messenger.PrizmaConfig;
 import org.telegram.messenger.Utilities;
 

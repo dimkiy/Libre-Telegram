@@ -131,6 +131,11 @@ public class PrizmaConfig {
         done(edit().putBoolean("hide_online", v));
     }
 
+    public static boolean privateRecents() { return getBool("private_recents", false); }
+    public static void setPrivateRecents(boolean v) { done(edit().putBoolean("private_recents", v)); }
+    public static boolean privateAlerts() { return getBool("private_alerts", false); }
+    public static void setPrivateAlerts(boolean v) { done(edit().putBoolean("private_alerts", v)); }
+
     public static boolean hideTyping() {
         return getBool("hide_typing", false);
     }

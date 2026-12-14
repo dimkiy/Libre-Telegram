@@ -511,6 +511,28 @@ public class PrizmaSettingsActivity extends BaseFragment {
         toggle(GHOST, "Невидимое прочтение", "В личных чатах не отправлять «прочитано»", PrizmaConfig::invisibleRead, PrizmaConfig::setInvisibleRead);
         toggle(GHOST, "Невидимый просмотр сторис", "Смотреть истории, не отмечаясь в просмотрах", PrizmaConfig::stealthStories, PrizmaConfig::setStealthStories);
         toggle(GHOST, "Подтверждать звонки", "Сначала кнопка звонка, потом «Позвонить», чтобы не звонить случайно", PrizmaConfig::confirmCalls, PrizmaConfig::setConfirmCalls);
+        action(LOOK, "Оформление карты GRAM", "Цвет и узор карты в профиле и в разделе «Деньги» на этом устройстве", () ->
+            org.telegram.ui.Wallet.LibreCardFinish.choose(ctx, UserConfig.getInstance(acc).getClientUserId()));
+        action(GHOST, "Поиск .onion", "Открыть Ahmia в Tor Browser. Поиск выполняется во внешнем браузере", () -> {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ahmia.fi/"));
+            intent.setPackage("org.torproject.torbrowser");
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                ctx.startActivity(intent);
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                new org.telegram.ui.ActionBar.AlertDialog.Builder(ctx)
+                    .setTitle("Требуется Tor Browser")
+                    .setMessage("Установите официальный Tor Browser для Android с torproject.org. Libre не откроет поиск в другом браузере. Подключение к Tor не меняет соединение Telegram.")
+                    .setPositiveButton("Понятно", null).show();
+            }
+        });
+        toggle(GHOST, "Скрывать текст уведомлений", "Показывать новые сообщения без текста на этом устройстве", PrizmaConfig::privateAlerts, PrizmaConfig::setPrivateAlerts);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && activity != null) {
+            toggle(GHOST, "Скрывать экран в недавних", "Не показывать снимок Libre при переключении приложений", PrizmaConfig::privateRecents, on -> {
+                PrizmaConfig.setPrivateRecents(on);
+                activity.setRecentsScreenshotEnabled(!on);
+            });
+        }
         toggle(GHOST, "Скрывать IP в звонках", "Звонки через сервер: собеседник не видит ваш IP", PrizmaConfig::hideCallIp, PrizmaConfig::setHideCallIp);
         toggle(GHOST, "Антиудаление", "Удалённые сообщения не исчезают из открытого чата", PrizmaConfig::antiDelete, PrizmaConfig::setAntiDelete);
         toggle(GHOST, "Стирать GPS из фото", "Убирать геолокацию и метаданные из отправляемых изображений", PrizmaConfig::stripExif, PrizmaConfig::setStripExif);
@@ -622,6 +644,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
         });
         action(SOCIAL, "Сервер Libre", PrizmaCloudSetup.status(), () -> PrizmaCloudSetup.show(ctx));
 
+        action(MUSIC, "Итоги прослушивания", "Время, треки и исполнители за месяц, год и всё время", () -> org.telegram.ui.Components.PrizmaListeningSheet.show(ctx, acc));
         action(MUSIC, "Моя музыка", "Плейлисты и любимые треки", () -> PrizmaPlaylistSheet.show(ctx));
         action(MUSIC, "Настройки плеера", "Цвета, клипы, тексты, эффекты под бит", () -> {
             if (fragmentView instanceof ViewGroup) {

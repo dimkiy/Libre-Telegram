@@ -1150,6 +1150,7 @@ public class PrizmaFullPlayer extends Dialog implements PrizmaQueuePanel.Host {
             }
             popup.item(R.drawable.msg_openin, "Открыть в чате", () -> openInChat(mo));
         }
+        popup.item(R.drawable.msg_stats, "Итоги прослушивания", () -> PrizmaListeningSheet.show(ctx, mo != null ? mo.currentAccount : org.telegram.messenger.UserConfig.selectedAccount));
         popup.item(R.drawable.prizma_ic_music, "Моя музыка", () -> PrizmaPlaylistSheet.show(ctx));
         popup.item(R.drawable.media_settings, "Эквалайзер", () -> PrizmaEqualizerSheet.show(ctx, root, palette.accent));
         popup.more(R.drawable.msg_autodelete, PrizmaSleepTimer.isActive() ? "Таймер сна включён" : "Таймер сна", () -> popup.replaceWith(this::fillSleep));

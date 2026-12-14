@@ -212,9 +212,16 @@ public class ProfileWalletCardDialog extends Dialog {
         card = new WalletCardComponent(getContext());
         card.setDiamondOnCard(true);
         card.setProfileCard(fragment.getCurrentAccount(), user, profileCard);
+        if (isSelf) LibreCardFinish.attach(card, user.id);
         card.setCardOnClickListener(v -> {
-            if (isSelf && !dismissing) {
+            if (dismissing) return;
+            if (isSelf) {
                 WalletActivity.openWalletQRAlert(getContext(), fragment.getCurrentAccount(), fragment.getResourceProvider());
+            } else if (!TextUtils.isEmpty(profileCard.address)) {
+                WalletActivity.openWalletQRAlert(getContext(), fragment.getCurrentAccount(), profileCard.address, false, !showSendMoney ? null : () -> {
+                    afterDismiss = () -> fragment.presentFragment(new WalletSendEnterAmount(fragment.getCurrentAccount(), profileCard.address));
+                    dismiss();
+                }, fragment.getResourceProvider());
             }
         });
         card.setOnClickListener(v -> { });

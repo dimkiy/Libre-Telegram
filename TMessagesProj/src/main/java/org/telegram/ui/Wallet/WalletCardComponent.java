@@ -435,6 +435,10 @@ public class WalletCardComponent extends FrameLayout implements NotificationCent
         cardHolderView.invalidate();
     }
 
+    void setFinishListener(View.OnLongClickListener listener) {
+        cardView.setOnLongClickListener(listener);
+    }
+
     public FrameLayout getFrontFace() {
         return frontFace;
     }

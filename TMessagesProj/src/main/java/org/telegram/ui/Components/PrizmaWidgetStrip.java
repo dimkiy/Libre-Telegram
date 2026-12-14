@@ -122,7 +122,7 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            applyColors();
+            if (isShown()) { refresh(); applyColors(); }
             postDelayed(this, 30_000);
         }
     };
@@ -148,6 +148,8 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
 
     @Override
     protected void onDetachedFromWindow() {
+        touchingCards=false;
+        removeCallbacks(settleCards);
         super.onDetachedFromWindow();
         removeCallbacks(tick);
     }
@@ -214,6 +216,37 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         PrizmaConfig.setWidgets(arr.toString());
     }
 
+    private final Runnable settleCards = this::alignCards;
+
+    private void alignCards() {
+        if (row == null || !isShown() || row.getChildCount()==0) return;
+        int edge = getScrollX()+row.getPaddingLeft();
+        int closest = Integer.MAX_VALUE;
+        for(int i=0;i<row.getChildCount();i++) {
+            int distance = row.getChildAt(i).getLeft()-edge;
+            if(Math.abs(distance)<Math.abs(closest)) closest=distance;
+        }
+        if (getScrollX()>0 && canScrollHorizontally(1) && Math.abs(closest)>1)
+            smoothScrollBy(closest,0);
+    }
+    private boolean touchingCards;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        int a=event.getActionMasked();
+        if(a==android.view.MotionEvent.ACTION_DOWN) { touchingCards=true; removeCallbacks(settleCards); }
+        if(a==android.view.MotionEvent.ACTION_UP || a==android.view.MotionEvent.ACTION_CANCEL) { touchingCards=false; postDelayed(settleCards,120); }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    protected void onScrollChanged(int x,int y,int oldX,int oldY) {
+        super.onScrollChanged(x,y,oldX,oldY);
+        if(settleCards==null) return;
+        removeCallbacks(settleCards);
+        if(!touchingCards) postDelayed(settleCards,120);
+    }
+
     private void rebuild() {
         row.removeAllViews();
         for (int i = 0; i < widgets.size(); i++) {
@@ -225,8 +258,16 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
                 manage(index);
                 return true;
             });
+            c.setContentDescription(title(w) + ". Удерживайте для настройки");
             PrizmaMotion.pressable(c);
-            row.addView(c, LayoutHelper.createLinear(w.wide ? 324 : 158, 132, 0, 0, 8, 0));
+            if (isAttachedToWindow() && android.os.Build.VERSION.SDK_INT >= 26 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                c.setTranslationY(AndroidUtilities.dp(8));
+                c.setAlpha(0f);
+                c.animate().translationY(0).alpha(1).setStartDelay(Math.min(i,5)*25L)
+                    .setDuration(250).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .withEndAction(() -> c.animate().setStartDelay(0)).start();
+            }
+            row.addView(c, LayoutHelper.createLinear(w.wide ? 336 : 164, 132, 0, 0, 8, 0));
         }
         AddCard add = new AddCard(getContext());
         add.setOnClickListener(v -> chooseType());
@@ -272,6 +313,12 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         items.add("Изменить");
         actions.add(() -> edit(index));
         if (index > 0) {
+            items.add("В начало ряда");
+            actions.add(() -> {
+                widgets.add(0, widgets.remove(index));
+                changed();
+                post(() -> smoothScrollTo(0,0));
+            });
             items.add("Сдвинуть влево");
             actions.add(() -> {
                 widgets.add(index - 1, widgets.remove(index));
@@ -297,8 +344,9 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         });
         items.add("Удалить");
         actions.add(() -> {
-            widgets.remove(index);
-            changed();
+            new AlertDialog.Builder(context).setTitle("Удалить виджет «" + title(widgets.get(index)) + "»?")
+                .setPositiveButton("Удалить", (d,i) -> { widgets.remove(index); changed(); })
+                .setNegativeButton("Отмена", null).show();
         });
         new AlertDialog.Builder(context)
                 .setTitle(title(widgets.get(index)))
@@ -939,10 +987,23 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
             int surface = Theme.getColor(Theme.key_windowBackgroundWhite);
             int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
             int gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
-            back.setColor(ColorUtils.blendARGB(ColorUtils.blendARGB(surface, ink, 0.07f), widget.color, 0.06f));
+            if (wash == null || tintKey != widget.color || surfaceKey != surface || widthKey != w) {
+                surfaceKey = surface;
+                tintKey = widget.color;
+                widthKey = w;
+                wash = new LinearGradient(0,0,w,h,ColorUtils.blendARGB(surface,widget.color,.19f),
+                    ColorUtils.blendARGB(surface,ink,.045f),Shader.TileMode.CLAMP);
+            }
+            back.setShader(wash);
             rect.set(0, 0, w, h);
             float r = AndroidUtilities.dp(22);
             canvas.drawRoundRect(rect, r, r, back);
+            back.setShader(null);
+            back.setStyle(Paint.Style.STROKE);
+            back.setStrokeWidth(AndroidUtilities.dpf2(.8f));
+            back.setColor(ColorUtils.blendARGB(surface,widget.color,.28f));
+            canvas.drawRoundRect(rect,r,r,back);
+            back.setStyle(Paint.Style.FILL);
             title.setColor(ink);
             price.setColor(ink);
             body.setColor(ink);
@@ -967,6 +1028,8 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
             }
         }
 
+        private int tintKey, surfaceKey, widthKey;
+        private LinearGradient wash;
         private void two(Canvas canvas, String a, String b, int w, float pad, float big) {
             price.setTextSize(AndroidUtilities.dp(big));
             CharSequence first = TextUtils.ellipsize(a, price, w - pad * 2, TextUtils.TruncateAt.END);
