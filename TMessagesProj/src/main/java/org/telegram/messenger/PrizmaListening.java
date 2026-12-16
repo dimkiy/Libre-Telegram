@@ -19,7 +19,7 @@ public final class PrizmaListening {
     public static synchronized void tick(MessageObject m, long pos, long duration) {
         if (duration <= 0 || pos < 0 || pos > duration || m.getDocument() == null) return;
         long user = UserConfig.getInstance(m.currentAccount).getClientUserId();
-        if (user == 0) return;
+        if (!PrizmaConfig.listeningEnabled(user)) return;
         long now = SystemClock.elapsedRealtime();
         long doc = m.getDocument().id;
         String key = doc != 0 ? Long.toString(doc) : m.getDialogId() + "/" + m.getId();
@@ -44,6 +44,31 @@ public final class PrizmaListening {
         }
         elapsed = now;
         position = pos;
+    }
+
+    static synchronized void forgetSession(long user) {
+        if (owner != user) return;
+        owner = pending = position = elapsed = heard = 0;
+        track = artist = title = null;
+        counted = false;
+    }
+
+    public static synchronized void clearHistory(long user, Utilities.Callback<Boolean> done) {
+        if (user <= 0) { done.run(false); return; }
+        forgetSession(user);
+        // Serialize with pending writes so a queued flush cannot restore deleted rows.
+        PrizmaJobs.disk(() -> {
+            boolean ok;
+            try {
+                File db = file(user);
+                if (db.exists()) SQLiteDatabase.deleteDatabase(db);
+                ok = !db.exists();
+            } catch (RuntimeException ex) {
+                ok = false;
+            }
+            final boolean result = ok;
+            AndroidUtilities.runOnUIThread(() -> done.run(result));
+        });
     }
 
     public static synchronized void pause() {

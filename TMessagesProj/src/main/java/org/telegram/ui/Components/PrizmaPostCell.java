@@ -105,7 +105,7 @@ public class PrizmaPostCell extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(4));
         avatar = new BackupImageView(ctx);
-        avatar.setRoundRadius(AndroidUtilities.dp(20));
+        avatar.setRoundRadius(PrizmaStreamer.avatarRadius(AndroidUtilities.dp(20)));
         row.addView(avatar, LayoutHelper.createLinear(40, 40, Gravity.TOP));
 
         LinearLayout column = new LinearLayout(ctx);
@@ -124,7 +124,7 @@ public class PrizmaPostCell extends LinearLayout {
         verified.setImageDrawable(PrizmaFeedKit.verified(ctx));
         head.addView(verified, LayoutHelper.createLinear(16, 16, 3, 0, 0, 0));
         meta = new TextView(ctx);
-        meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         meta.setTextColor(gray);
         meta.setSingleLine(true);
         meta.setEllipsize(TextUtils.TruncateAt.END);
@@ -144,10 +144,10 @@ public class PrizmaPostCell extends LinearLayout {
         column.addView(replyTo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
 
         text = new LinkSpanDrawable.LinksTextView(ctx);
-        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         text.setTextColor(ink);
         text.setLinkTextColor(blue);
-        text.setLineSpacing(AndroidUtilities.dp(2.5f), 1f);
+        text.setLineSpacing(AndroidUtilities.dp(3), 1f);
         text.setOnLinkPressListener(span -> {
             if (group != null) PrizmaFeedKit.openLink(host.fragment(), group.get(0), span, text);
         });

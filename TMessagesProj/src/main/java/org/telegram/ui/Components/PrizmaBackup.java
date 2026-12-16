@@ -274,8 +274,6 @@ public final class PrizmaBackup {
 
         SimpleDateFormat df = new SimpleDateFormat("d MMMM yyyy", new Locale("ru"));
         add(ctx, v, text, gray, "ID в Telegram", String.valueOf(o.optLong("telegram_id")));
-        if (!o.isNull("in_libre_since")) add(ctx, v, text, gray, "В Libre с", df.format(new Date(o.optLong("in_libre_since") * 1000L)));
-        add(ctx, v, text, gray, "Просмотры профиля", o.optLong("profile_views") + " (только число, без того, кто смотрел)");
         add(ctx, v, text, gray, "Баннер", o.isNull("banner") ? "нет" : "есть");
         add(ctx, v, text, gray, "Открытые сессии", o.optInt("sessions") + " (телефоны, где вы вошли в Libre)");
         JSONObject ws = o.optJSONObject("wall_settings");

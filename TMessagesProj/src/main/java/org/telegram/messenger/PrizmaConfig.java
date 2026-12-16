@@ -407,13 +407,6 @@ public class PrizmaConfig {
         done(edit().putBoolean("player_blob", v));
     }
 
-    public static boolean playerHaptics() {
-        return getBool("player_haptics", false);
-    }
-
-    public static void setPlayerHaptics(boolean v) {
-        done(edit().putBoolean("player_haptics", v));
-    }
 
     public static boolean playerClips() {
         return getBool("player_clips", true);
@@ -759,7 +752,7 @@ public class PrizmaConfig {
     }
 
     public static boolean keepHistory() {
-        return getBool("keep_history", true);
+        return getBool("keep_history", false);
     }
 
     public static void setKeepHistory(boolean v) {
@@ -767,7 +760,7 @@ public class PrizmaConfig {
     }
 
     public static boolean keepBanned() {
-        return getBool("keep_banned", true);
+        return getBool("keep_banned", false);
     }
 
     public static void setKeepBanned(boolean v) {
@@ -876,6 +869,34 @@ public class PrizmaConfig {
 
     public static void setSearchWidgets(boolean v) {
         done(edit().putBoolean("search_widgets", v));
+    }
+
+    public static int interfacePalette() { return Math.max(0,Math.min(4,getInt("interface_palette",1))); }
+    public static void setInterfacePalette(int i) { done(edit().putInt("interface_palette",i)); }
+
+    public static boolean widgetNetwork() { return getBool("widget_network", false); }
+    public static void setWidgetNetwork(boolean v) { done(edit().putBoolean("widget_network", v)); }
+    public static boolean widgetPinned() { return getBool("widget_pinned", false); }
+    public static void setWidgetPinned(boolean v) { done(edit().putBoolean("widget_pinned", v)); }
+    public static boolean quietMotion() { return getBool("quiet_motion", false); }
+    public static void setQuietMotion(boolean v) { done(edit().putBoolean("quiet_motion", v)); }
+
+    public static boolean listeningEnabled(long user) {
+        return user != 0 && getBool("music_stats_" + user, false);
+    }
+
+    public static void setListeningEnabled(long user, boolean enabled) {
+        if (user == 0) return;
+        done(edit().putBoolean("music_stats_" + user, enabled));
+        if (!enabled) PrizmaListening.forgetSession(user);
+    }
+
+    public static void applyMusicStyle(String bits) {
+        if (bits == null || !bits.matches("[01]{4}")) return;
+        done(edit().putBoolean("player_ripple", bits.charAt(0) == '1')
+                .putBoolean("player_drops", bits.charAt(1) == '1')
+                .putBoolean("player_chroma", bits.charAt(2) == '1')
+                .putBoolean("player_edges", bits.charAt(3) == '1'));
     }
 
     public static boolean playerDrops() {

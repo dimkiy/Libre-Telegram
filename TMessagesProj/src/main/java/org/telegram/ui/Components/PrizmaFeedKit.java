@@ -50,9 +50,9 @@ public final class PrizmaFeedKit {
         return ApplicationLoader.applicationContext.getSharedPreferences("libre_feed", Context.MODE_PRIVATE);
     }
 
-    public static HashSet<Long> hidden() {
+    public static HashSet<Long> hidden(long user) {
         HashSet<Long> out = new HashSet<>();
-        for (String s : store().getString("hidden", "").split(",")) {
+        for (String s : store().getString("hidden_" + user, store().getString("hidden", "")).split(",")) {
             try {
                 if (!s.isEmpty()) out.add(Long.parseLong(s));
             } catch (NumberFormatException ignore) {
@@ -61,14 +61,14 @@ public final class PrizmaFeedKit {
         return out;
     }
 
-    public static void hide(long chatId) {
-        HashSet<Long> h = hidden();
+    public static void hide(long user, long chatId) {
+        HashSet<Long> h = hidden(user);
         h.add(chatId);
-        store().edit().putString("hidden", TextUtils.join(",", h)).apply();
+        store().edit().putString("hidden_" + user, TextUtils.join(",", h)).apply();
     }
 
-    public static void unhideAll() {
-        store().edit().remove("hidden").apply();
+    public static void unhideAll(long user) {
+        store().edit().putString("hidden_" + user, "").apply();
     }
 
     public static String key(MessageObject mo) {

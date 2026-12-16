@@ -7,6 +7,7 @@
  */
 
 package org.telegram.ui.ActionBar;
+import org.telegram.messenger.LibreRules;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -8785,8 +8786,33 @@ public class Theme {
                 return animatingColors.valueAt(index);
             }
         }
-        return getColorFromTable(currentColors, key, isDefault);
+        int raw = getColorFromTable(currentColors, key, isDefault);
+        if (isDefault != null || (raw >>> 24) != 255) return raw;
+        if (libreAccents == null) return raw;
+        if (librePalette < 0 && org.telegram.messenger.ApplicationLoader.applicationContext != null)
+            librePalette = org.telegram.messenger.PrizmaConfig.interfacePalette();
+        LibreRules custom=LibreRules.get(LibreRules.THEME);
+        if (custom==null && librePalette <= 0) return raw;
+        final float mix;
+        if (key == key_windowBackgroundWhite || key == key_chat_messagePanelBackground
+                || key == key_chat_emojiPanelBackground || key == key_chat_inBubble) mix=.035f;
+        else if (key == key_windowBackgroundGray || key == key_player_background) mix=.078f;
+        else if (key == key_glass_targetMainTabs || key == key_glass_targetMainTopPanel
+                || key == key_actionBarDefault || key == key_dialogBackground
+                || key == key_actionBarDefaultSubmenuBackground) mix=.055f;
+        else if (key == key_chat_outBubble) mix=.145f;
+        else if (key == key_glass_tabSelected || key == key_glass_tabSelectedText
+                || key == key_chats_unreadCounter || key == key_chats_actionBackground
+                || key == key_switchTrackChecked || key == key_featuredStickers_addButton
+                || key == key_chat_inReplyLine || key == key_chat_messagePanelSend) mix=.54f;
+        else if (key == key_windowBackgroundWhiteBlueText || key == key_windowBackgroundWhiteBlueHeader
+                || key == key_actionBarTabActiveText || key == key_dialogButton || key == key_dialogTextBlue) mix=.26f;
+        else return raw;
+        return androidx.core.graphics.ColorUtils.blendARGB(raw,custom!=null?custom.accent:libreAccents[librePalette],mix);
     }
+
+    private static volatile int librePalette = -1;
+    private static final int[] libreAccents = {0,0xff4879de,0xff15988d,0xff8963da,0xffcf507e};
 
     /**
      * {@link #getColor(int)} without the animated colors, on the given color table: also used while a new table is computed

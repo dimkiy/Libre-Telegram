@@ -7,6 +7,7 @@
  */
 
 package org.telegram.ui;
+import org.telegram.messenger.LibreRules;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatPluralString;
@@ -416,6 +417,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         instance = this;
         ApplicationLoader.postInitApplication();
+        LibreRules.refresh(UserConfig.selectedAccount);
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
         currentAccount = UserConfig.selectedAccount;
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
@@ -1272,6 +1274,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         ConnectionsManager.getInstance(currentAccount).setAppPaused(true, false);
         UserConfig.selectedAccount = account;
+        LibreRules.refresh(account);
         UserConfig.getInstance(0).saveConfig(false);
 
         checkCurrentAccount();
@@ -7323,6 +7326,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onResume() {
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!org.telegram.messenger.PrizmaConfig.privateRecents());
         super.onResume();
+        LibreRules.refresh(UserConfig.selectedAccount);
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         org.telegram.ui.Components.PrizmaTraces.onAppForeground();

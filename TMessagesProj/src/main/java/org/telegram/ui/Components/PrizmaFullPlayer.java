@@ -1,4 +1,5 @@
 package org.telegram.ui.Components;
+import org.telegram.messenger.LibreRules;
 
 import android.app.Activity;
 import android.app.Dialog;
@@ -337,14 +338,15 @@ public class PrizmaFullPlayer extends Dialog implements PrizmaQueuePanel.Host {
         titles.setGravity(Gravity.CENTER_VERTICAL);
         titleView = new TextView(ctx);
         titleView.setTextColor(TEXT);
-        titleView.setTextSize(23);
+        titleView.setTextSize(22);
+        titleView.setLetterSpacing(-0.018f);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         authorView = new TextView(ctx);
         authorView.setTextColor(TEXT_2);
-        authorView.setTextSize(15.5f);
+        authorView.setTextSize(16);
         authorView.setSingleLine(true);
         authorView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(authorView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
@@ -472,7 +474,8 @@ public class PrizmaFullPlayer extends Dialog implements PrizmaQueuePanel.Host {
         if (root == null || stage == null) return;
         int w = root.getWidth(), stageH = stage.getHeight();
         if (w == 0 || stageH == 0) return;
-        float scale = Math.max(0.6f, Math.min(1f, PrizmaConfig.playerCoverScale()));
+        LibreRules design=LibreRules.get(LibreRules.PLAYER);
+        float scale = design!=null?design.cover:Math.max(0.6f, Math.min(1f, PrizmaConfig.playerCoverScale()));
         int base = Math.min(w - AndroidUtilities.dp(40), stageH - AndroidUtilities.dp(10));
         int side = Math.max(AndroidUtilities.dp(120), (int) (base * scale));
         if (side != coverSide) {
@@ -617,12 +620,6 @@ public class PrizmaFullPlayer extends Dialog implements PrizmaQueuePanel.Host {
         }
         if (lyricsPanel != null && page == PAGE_LYRICS) {
             lyricsPanel.view.bump(strength);
-        }
-        if (PrizmaConfig.playerHaptics() && strength > 0.4f) {
-            try {
-                root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Throwable ignore) {
-            }
         }
     }
 
@@ -972,6 +969,8 @@ public class PrizmaFullPlayer extends Dialog implements PrizmaQueuePanel.Host {
     }
 
     private void applyPalette(PrizmaPalette p, boolean animated) {
+        LibreRules design=LibreRules.get(LibreRules.PLAYER);
+        if(design!=null)p=PrizmaPalette.of(design.player);
         palette = p;
         backdrop.setPalette(p, animated);
         seek.setColors(p.accent, p.onAccent);

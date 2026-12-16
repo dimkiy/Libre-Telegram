@@ -1,4 +1,5 @@
 package org.telegram.ui.Components;
+import org.telegram.messenger.LibreRules;
 
 import android.content.Context;
 import android.graphics.PorterDuff;
@@ -57,7 +58,7 @@ public class PrizmaProfileCard extends LinearLayout {
     }
 
     private static int dataVersion() {
-        return PrizmaSocial.version() * 31 + PrizmaCloud.version();
+        return (PrizmaSocial.version() * 31 + PrizmaCloud.version())*31 + LibreRules.revision;
     }
 
     public void bind(int account, long userId) {
@@ -66,7 +67,6 @@ public class PrizmaProfileCard extends LinearLayout {
         this.userId = userId;
         if (other) {
             PrizmaCloud.remote(account, userId);
-            PrizmaCloud.markView(account, userId);
         } else if (builtVersion == dataVersion() && telegramSignature().equals(builtSignature)) {
             return;
         }
@@ -154,18 +154,11 @@ public class PrizmaProfileCard extends LinearLayout {
         ArrayList<View> facts = new ArrayList<>();
         int year = PrizmaSocial.telegramYear(userId);
         if (year > 0) facts.add(fact("В Telegram с", "≈ " + year, 0, null));
-        if (prof != null && prof.since > 0) {
-            String date = new SimpleDateFormat("d MMM yyyy", new Locale("ru")).format(new Date(prof.since)).replace(".", "");
-            facts.add(fact("В Libre с", date, 0, null));
-        }
         if (prof != null && (prof.clan != null || self)) {
             PrizmaSocial.Clan clan = prof.clan;
             facts.add(fact("Клан", clan != null ? "[" + clan.tag + "] " + clan.name : "Создать",
                     clan != null ? clan.color : color(Theme.key_windowBackgroundWhiteBlueText),
                     () -> PrizmaClanSheet.show(fragment, account, userId, this::rebuild)));
-        }
-        if (prof != null && prof.views >= 0) {
-            facts.add(fact("Просмотры", formatNumber(prof.views), 0, null));
         }
         for (int i = 0; i < facts.size(); i += 2) {
             LinearLayout row = new LinearLayout(ctx);
@@ -348,7 +341,9 @@ public class PrizmaProfileCard extends LinearLayout {
     private TextView sectionLabel(String text) {
         TextView t = new TextView(getContext());
         t.setText(text);
-        t.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        LibreRules design=LibreRules.get(LibreRules.PROFILE);
+        int titleColor=color(Theme.key_windowBackgroundWhiteBlackText);
+        t.setTextColor(design==null?titleColor:androidx.core.graphics.ColorUtils.blendARGB(titleColor,design.profile,.56f));
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
         t.setTypeface(AndroidUtilities.bold());
         return t;
@@ -449,37 +444,35 @@ public class PrizmaProfileCard extends LinearLayout {
         box.setOrientation(HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(10), AndroidUtilities.dp(10));
-        box.setBackground(pressableField(12));
-        FrameLayout icon = new FrameLayout(ctx);
-        GradientDrawable ib = new GradientDrawable();
-        ib.setCornerRadius(AndroidUtilities.dp(10));
-        ib.setColor(Theme.multAlpha(PrizmaSocial.ORCHID, 0.18f));
-        icon.setBackground(ib);
-        ImageView note = new ImageView(ctx);
-        note.setImageResource(R.drawable.msg_played);
-        note.setColorFilter(new PorterDuffColorFilter(PrizmaSocial.ORCHID, PorterDuff.Mode.SRC_IN));
-        note.setScaleType(ImageView.ScaleType.CENTER);
-        icon.addView(note, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        box.addView(icon, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
+        GradientDrawable tile = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x256c5cea,0x13ee589a});
+        tile.setCornerRadius(AndroidUtilities.dp(19));
+        box.setBackground(tile);
+        box.addView(new LibrePlaylistArt(ctx),LayoutHelper.createLinear(58,58,Gravity.CENTER_VERTICAL,0,0,13,0));
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(VERTICAL);
         TextView first = new TextView(ctx);
         first.setText(remote.playlistName);
         first.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        first.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        first.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         first.setTypeface(AndroidUtilities.bold());
         first.setSingleLine(true);
         first.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(first);
         TextView second = new TextView(ctx);
-        second.setText(remote.playlistCount + " " + PrizmaSocial.plural(remote.playlistCount, "трек", "трека", "треков") + " · послушать или сохранить себе");
+        second.setText(remote.playlistCount + " " + PrizmaSocial.plural(remote.playlistCount, "трек", "трека", "треков"));
         second.setTextColor(color(Theme.key_windowBackgroundWhiteGrayText));
         second.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         second.setSingleLine(true);
         second.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(second);
         box.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
+        ImageView play=new ImageView(ctx);
+        play.setImageResource(R.drawable.msg_played);
+        play.setColorFilter(color(Theme.key_windowBackgroundWhiteBlueText));
+        play.setScaleType(ImageView.ScaleType.CENTER);
+        box.addView(play,LayoutHelper.createLinear(40,40,Gravity.CENTER_VERTICAL));
         box.setOnClickListener(v -> PrizmaPublicPlaylistSheet.show(getContext(), account, userId));
+        PrizmaMotion.pressable(box);
         return box;
     }
 
@@ -504,7 +497,7 @@ public class PrizmaProfileCard extends LinearLayout {
         texts.setOrientation(VERTICAL);
         TextView first = new TextView(ctx);
         first.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        first.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        first.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         first.setTypeface(AndroidUtilities.bold());
         first.setSingleLine(true);
         first.setEllipsize(TextUtils.TruncateAt.END);

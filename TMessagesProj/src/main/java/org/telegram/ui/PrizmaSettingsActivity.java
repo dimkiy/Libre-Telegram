@@ -225,17 +225,12 @@ public class PrizmaSettingsActivity extends BaseFragment {
 
     private void fillHome(Context context) {
         if (context == null) return;
-        View ghost = ghostCard(context);
-        if (!tilesEntered) org.telegram.ui.Components.PrizmaMotion.appear(ghost, 0, 14);
-        homeBody.addView(ghost, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
-        LinearLayout row = null;
-        for (int i = 0; i < NAMES.length; i++) {
-            if (i % 2 == 0) {
-                row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                homeBody.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
-            }
-            row.addView(tile(context, i, i), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, i % 2 == 0 ? 0 : 5, 0, i % 2 == 0 ? 5 : 0, 0));
+        homeBody.addView(navigation(context, R.drawable.prizma_ic_shield, "Libre Shield", 0, () -> presentFragment(new LibreShieldActivity())));
+        homeBody.addView(navigation(context, R.drawable.msg_groups, "Сообщество", 1, () -> presentFragment(new LibreExtensionsActivity())));
+        for (int i=0; i<NAMES.length; i++) {
+            final int index=i;
+            homeBody.addView(navigation(context, ICONS[i], NAMES[i], i+2,
+                    () -> presentFragment(new PrizmaSettingsActivity(index))));
         }
         tilesEntered = true;
         TextView version = new TextView(context);
@@ -310,41 +305,35 @@ public class PrizmaSettingsActivity extends BaseFragment {
         return total >= 3 && on > 0 ? "Включено " + on + " из " + total : BLURBS[index];
     }
 
-    private View tile(Context context, int index, int position) {
-        PrizmaPalette tone = PrizmaPalette.of(SEEDS[index]);
-        LinearLayout t = new LinearLayout(context);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14));
-        t.setBackground(PrizmaShape.fill(cardColor, AndroidUtilities.dp(32)));
-        ImageView icon = new ImageView(context);
-        icon.setImageResource(ICONS[index]);
-        icon.setColorFilter(new PorterDuffColorFilter(tone.onContainer, PorterDuff.Mode.SRC_IN));
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setBackground(PrizmaShape.fill(tone.container, AndroidUtilities.dp(18)));
-        t.addView(icon, LayoutHelper.createLinear(44, 44));
-        TextView name = new TextView(context);
-        name.setText(NAMES[index]);
-        name.setTextColor(textColor);
+    private View navigation(Context c, int iconId, String title, int order, Runnable action) {
+        LinearLayout item=new LinearLayout(c);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(AndroidUtilities.dp(16),AndroidUtilities.dp(8),AndroidUtilities.dp(16),AndroidUtilities.dp(8));
+        item.setMinimumHeight(AndroidUtilities.dp(54));
+        item.setLayoutParams(LayoutHelper.createLinear(-1,-2,0,0,0,order==1?14:3));
+        item.setBackground(PrizmaShape.fill(cardColor,AndroidUtilities.dp(order<2?20:12)));
+        ImageView icon=new ImageView(c);
+        icon.setImageResource(iconId);
+        icon.setColorFilter(accent);
+        item.addView(icon,LayoutHelper.createLinear(23,23));
+        TextView name=new TextView(c);
+        name.setText(title);
         name.setTextSize(16);
-        name.setTypeface(AndroidUtilities.bold());
-        name.setMaxLines(1);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        t.addView(name, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
-        TextView sub = new TextView(context);
-        sub.setText(status(index));
-        sub.setTextColor(grayColor);
-        sub.setTextSize(12.5f);
-        sub.setMinLines(2);
-        sub.setMaxLines(2);
-        sub.setEllipsize(TextUtils.TruncateAt.END);
-        t.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-        t.setOnClickListener(v -> presentFragment(new PrizmaSettingsActivity(index)));
-        PrizmaGlass.pressable(t);
-        if (!tilesEntered) org.telegram.ui.Components.PrizmaMotion.appear(t, position + 1, 14);
-        return t;
+        name.setTextColor(textColor);
+        item.addView(name,LayoutHelper.createLinear(0,-2,1f,Gravity.CENTER_VERTICAL,14,0,8,0));
+        TextView arrow=new TextView(c);
+        arrow.setText("›");
+        arrow.setTextSize(22);
+        arrow.setTextColor(grayColor);
+        item.addView(arrow);
+        item.setOnClickListener(v->action.run());
+        PrizmaGlass.pressable(item);
+        if (!tilesEntered) org.telegram.ui.Components.PrizmaMotion.appear(item,Math.min(order,4),8);
+        return item;
     }
 
     private void buildSection(Context context) {
+        if (section == GHOST) content.addView(ghostCard(context));
         ArrayList<Entry> list = new ArrayList<>();
         for (Entry e : entries) {
             if (e.section == section) list.add(e);
@@ -567,8 +556,17 @@ public class PrizmaSettingsActivity extends BaseFragment {
         toggle(GUARD, "Не терять чаты после бана", "Если вас выгнали, чат и его сообщения остаются для чтения", PrizmaConfig::keepBanned, PrizmaConfig::setKeepBanned);
 
         action(LOOK, "Иконка приложения", "Сменить иконку Libre", () -> PrizmaStealthSheet.showIconPicker(ctx));
+        action(LOOK, "Палитра Libre", "Чаты, панели, кнопки и сообщения · после перезапуска", () ->
+            new android.app.AlertDialog.Builder(ctx).setTitle("Палитра Libre")
+            .setSingleChoiceItems(new String[]{"Исходная тема Telegram","Север · синий","Лагуна · бирюзовый","Ирис · фиолетовый","Роза · малиновый"},
+                PrizmaConfig.interfacePalette(), (dialog, which) -> {
+                    PrizmaConfig.setInterfacePalette(which);
+                    dialog.dismiss();
+                    android.widget.Toast.makeText(ctx, "Палитра применится после перезапуска", android.widget.Toast.LENGTH_SHORT).show();
+                }).show());
         toggle(LOOK, "Лента вместо контактов", "Вкладка с постами всех каналов. Контакты по долгому нажатию. Применится после перезапуска", PrizmaConfig::feedTab, PrizmaConfig::setFeedTab);
         toggle(LOOK, "Прятать панель при прокрутке", "Нижняя панель уезжает, пока листаете чаты вниз", PrizmaConfig::dockAutoHide, PrizmaConfig::setDockAutoHide);
+        action(LOOK, "Панель виджетов", "Закрепление, сетевые запросы и движение", () -> presentFragment(new LibreShieldActivity()));
         toggle(LOOK, "Виджеты над чатами", "Курсы и погода над списком чатов. Применится после перезапуска", PrizmaConfig::searchWidgets, PrizmaConfig::setSearchWidgets);
         toggle(LOOK, "Чаты без звука ниже", "Заглушённые чаты опускаются под остальные", PrizmaConfig::mutedBottom, v -> {
             PrizmaConfig.setMutedBottom(v);
@@ -628,10 +626,9 @@ public class PrizmaSettingsActivity extends BaseFragment {
             });
         }
 
-        toggle(SOCIAL, "Блок Libre в профилях", "Достижения, «в Libre с», клан и стена", PrizmaSocial::cardEnabled, PrizmaSocial::setCardEnabled);
+        toggle(SOCIAL, "Блок Libre в профилях", "Достижения, клан и стена", PrizmaSocial::cardEnabled, PrizmaSocial::setCardEnabled);
         action(SOCIAL, "Моя стена", "Записи, комментарии, кто может писать", () -> presentFragment(new PrizmaWallActivity(UserConfig.getInstance(acc).getClientUserId(), 0)));
         action(SOCIAL, "Мой клан", PrizmaClans.mine(acc) != null ? "Участники и приглашения" : "Создать свой клан с тегом", () -> PrizmaClanSheet.show(this, acc, UserConfig.getInstance(acc).getClientUserId(), null));
-        toggle(SOCIAL, "Не отмечаться в просмотрах", "Ваши визиты не попадут в счётчик чужих профилей", PrizmaSocial::noViewMark, PrizmaSocial::setNoViewMark);
         action(SOCIAL, "Облачная копия Libre", "Настройки, темы и плейлисты вернутся на новом телефоне", () -> PrizmaBackup.show(ctx));
         action(SOCIAL, "Что сервер знает обо мне", "Всё, что хранится о вас, и выгрузка", () -> PrizmaBackup.showWhatServerKnows(ctx));
         toggle(SOCIAL, "Показывать анонимный номер", "Номер +888 из Fragment видно в профиле в Libre. Обычный номер не показывается никогда", PrizmaConfig::showAnonNumber, on -> {
@@ -644,6 +641,9 @@ public class PrizmaSettingsActivity extends BaseFragment {
         });
         action(SOCIAL, "Сервер Libre", PrizmaCloudSetup.status(), () -> PrizmaCloudSetup.show(ctx));
 
+        long musicUser = org.telegram.messenger.UserConfig.getInstance(acc).getClientUserId();
+        toggle(MUSIC, "Собирать статистику музыки", "Хранить треки, исполнителей и время на устройстве для этого аккаунта. Отключение сохраняет прежние итоги", () -> PrizmaConfig.listeningEnabled(musicUser), enabled -> PrizmaConfig.setListeningEnabled(musicUser, enabled));
+        action(MUSIC, "Эффекты плеера", "Наборы эффектов и обмен оформлением", () -> presentFragment(new LibreCommunityActivity()));
         action(MUSIC, "Итоги прослушивания", "Время, треки и исполнители за месяц, год и всё время", () -> org.telegram.ui.Components.PrizmaListeningSheet.show(ctx, acc));
         action(MUSIC, "Моя музыка", "Плейлисты и любимые треки", () -> PrizmaPlaylistSheet.show(ctx));
         action(MUSIC, "Настройки плеера", "Цвета, клипы, тексты, эффекты под бит", () -> {

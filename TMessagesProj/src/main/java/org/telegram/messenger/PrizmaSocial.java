@@ -71,13 +71,6 @@ public final class PrizmaSocial {
         prefs().edit().putBoolean("demo", v).apply();
     }
 
-    public static boolean noViewMark() {
-        return prefs().getBoolean("no_view_mark", false);
-    }
-
-    public static void setNoViewMark(boolean v) {
-        prefs().edit().putBoolean("no_view_mark", v).apply();
-    }
 
     public static final int WALL_ALL = 0, WALL_CONTACTS = 1, WALL_NOBODY = 2;
 
@@ -189,21 +182,6 @@ public final class PrizmaSocial {
 
     public static final long LIBRE_EPOCH = 1_791_331_200_000L;
 
-    public static long librSince() {
-        long saved = prefs().getLong("since", 0);
-        long now = System.currentTimeMillis();
-        if (saved >= LIBRE_EPOCH && saved <= now && prefs().getBoolean("since_v2", false)) return saved;
-        long t = now;
-        try {
-            Context c = ApplicationLoader.applicationContext;
-            long installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).firstInstallTime;
-            if (installed >= LIBRE_EPOCH && installed <= now) t = installed;
-        } catch (Throwable ignore) {
-        }
-        if (saved >= LIBRE_EPOCH && saved <= now) t = Math.min(t, saved);
-        prefs().edit().putLong("since", t).putBoolean("since_v2", true).apply();
-        return t;
-    }
 
     private static final long[] TG_IDS = {
             0L, 2768409L, 7679610L, 11538514L, 15835244L, 23646077L,
@@ -256,10 +234,6 @@ public final class PrizmaSocial {
         return (int) ((System.currentTimeMillis() - ms) / (365L * 86_400_000L));
     }
 
-    public static int libreDays(long sinceMs) {
-        if (sinceMs <= 0) return -1;
-        return (int) Math.max(0, (System.currentTimeMillis() - sinceMs) / 86_400_000L);
-    }
 
     public static int telegramYear(long userId) {
         long ms = telegramSince(userId);
@@ -291,7 +265,6 @@ public final class PrizmaSocial {
             EMBER = 0xffd99a2b, MAUVE = 0xffb0607a, SLATE = 0xff6b7c93;
     public static final int[] PALETTE = {SAGE, COBALT, RUST, ORCHID, EMBER, MAUVE, SLATE};
 
-    private static final long EARLY_UNTIL = 1_796_083_200_000L;
 
     public static ArrayList<Achievement> achievements(int account, long userId, boolean all) {
         ArrayList<Achievement> out = new ArrayList<>();
@@ -364,15 +337,10 @@ public final class PrizmaSocial {
 
         PrizmaCloud.Remote remote = PrizmaCloud.peek(userId);
         if (self) {
-            long since = librSince();
-            if (remote != null && remote.since > 0) since = Math.min(since, remote.since * 1000L);
             a = libreAch("libre");
             a.earned = true;
             add(out, a, all);
 
-            a = libreAch("early");
-            a.earned = serverSays(remote, a, since < EARLY_UNTIL);
-            add(out, a, all);
 
             int hosted = counter(C_HOSTED, userId);
             a = libreAch("dj");
@@ -420,13 +388,6 @@ public final class PrizmaSocial {
             a.goal = 10;
             add(out, a, all);
 
-            if (remote != null && remote.views >= 0) {
-                a = libreAch("popular");
-                a.earned = serverSays(remote, a, remote.views >= 1000);
-                a.progress = (int) Math.min(remote.views, 1000);
-                a.goal = 1000;
-                add(out, a, all);
-            }
         } else if (remote != null && remote.ach != null) {
             for (String id : LIBRE_ORDER) {
                 for (String[] got : remote.ach) {
@@ -442,27 +403,11 @@ public final class PrizmaSocial {
             a = libreAch("libre");
             a.earned = true;
             out.add(a);
-            if (remote.views >= 1000) {
-                a = libreAch("popular");
-                a.desc = remote.views + " просмотров профиля";
-                a.earned = true;
-                out.add(a);
-            }
-        }
-        if (remote != null && remote.since > 0) {
-            int days = libreDays(remote.since * 1000L);
-            a = new Achievement("libre_time", days >= 365 ? "Год в Libre" : days >= 180 ? "Полгода в Libre" : "Месяц в Libre", R.drawable.msg_calendar2, EMBER);
-            a.desc = "В Libre " + days + " " + plural(days, "день", "дня", "дней");
-            a.how = "Пробыть в Libre месяц (дальше — полгода и год)";
-            a.earned = days >= 30;
-            a.progress = Math.min(days, 30);
-            a.goal = 30;
-            add(out, a, all);
         }
         return out;
     }
 
-    private static final String[] LIBRE_ORDER = {"libre", "early", "dj", "listener", "nfc", "meloman", "founder", "wall", "popular"};
+    private static final String[] LIBRE_ORDER = {"libre", "dj", "listener", "nfc", "meloman", "founder", "wall"};
 
     public static boolean isPhoneAchievement(String id) {
         return "dj".equals(id) || "listener".equals(id) || "nfc".equals(id) || "meloman".equals(id);
@@ -482,11 +427,6 @@ public final class PrizmaSocial {
     private static Achievement libreAch(String id) {
         Achievement a;
         switch (id) {
-            case "early":
-                a = new Achievement(id, "Ранний", R.drawable.msg_clear_recent, EMBER);
-                a.desc = "С Libre с самого начала";
-                a.how = "Установить Libre до декабря 2026";
-                return a;
             case "dj":
                 a = new Achievement(id, "Диджей", R.drawable.msg_voice_headphones, ORCHID);
                 a.desc = "Провёл эфиры «Слушать вместе»";
@@ -516,11 +456,6 @@ public final class PrizmaSocial {
                 a = new Achievement(id, "Душа компании", R.drawable.msg_discuss, SAGE);
                 a.desc = "Написал 10 записей на стенах";
                 a.how = "Написать 10 записей на стенах";
-                return a;
-            case "popular":
-                a = new Achievement(id, "Популярный", R.drawable.msg_views, COBALT);
-                a.desc = "1000 просмотров профиля";
-                a.how = "Набрать 1000 просмотров профиля";
                 return a;
             default:
                 a = new Achievement("libre", "Свой в Libre", R.drawable.outline_shield_check, SAGE);
@@ -555,8 +490,6 @@ public final class PrizmaSocial {
     }
 
     public static class Profile {
-        public long views = -1;
-        public long since;
         public Clan clan;
         public boolean demo;
     }
@@ -566,20 +499,11 @@ public final class PrizmaSocial {
         PrizmaCloud.Remote remote = PrizmaCloud.peek(userId);
         if (self) {
             Profile p = new Profile();
-            p.since = remote != null && remote.since > 0 ? remote.since * 1000L : librSince();
             p.clan = PrizmaClans.mine(account);
-            if (remote != null && remote.views >= 0) {
-                p.views = remote.views;
-            } else if (demo()) {
-                p.views = demoViews(userId);
-                p.demo = true;
-            }
             return p;
         }
         if (remote != null) {
             Profile p = new Profile();
-            p.since = remote.since * 1000L;
-            p.views = remote.views;
             if (remote.clanId != 0) {
                 Clan c = new Clan();
                 c.id = remote.clanId;
@@ -591,21 +515,12 @@ public final class PrizmaSocial {
             return p;
         }
         if (!demo()) return null;
-        Random r = new Random(userId * 131 + 3);
         Profile p = new Profile();
         p.demo = true;
-        p.views = demoViews(userId);
-        long start = 1_791_331_200_000L;
-        long span = Math.max(1, System.currentTimeMillis() - start);
-        p.since = start + (long) (r.nextDouble() * span);
         p.clan = null;
         return p;
     }
 
-    private static long demoViews(long userId) {
-        Random r = new Random(userId * 17 + 11);
-        return 40 + (long) (Math.pow(r.nextDouble(), 2.2) * 4800);
-    }
 
     public static final int ROLE_MEMBER = 0, ROLE_OFFICER = 1, ROLE_HEAD = 2;
 

@@ -13,9 +13,9 @@ import org.telegram.messenger.PrizmaConfig;
 import java.util.WeakHashMap;
 
 public final class PrizmaEntrance {
-    private static final long ROW_DURATION = 700;
+    private static final long ROW_DURATION = 390;
     private static final long ROW_STAGGER = PrizmaMotion.STAGGER;
-    private static final int MAX_STAGGERED = 14;
+    private static final int MAX_STAGGERED = 6;
 
     private static final WeakHashMap<RecyclerView, Integer> GEN = new WeakHashMap<>();
     private static final WeakHashMap<RecyclerView, Boolean> DETACH_HOOKED = new WeakHashMap<>();
@@ -34,7 +34,7 @@ public final class PrizmaEntrance {
         if (rv == null) {
             return;
         }
-        if (!PrizmaConfig.fancyEffects()) {
+        if (!PrizmaMotion.lively()) {
             reset(rv);
             return;
         }
@@ -47,7 +47,7 @@ public final class PrizmaEntrance {
         final int gen = (GEN.get(rv) == null ? 0 : GEN.get(rv)) + 1;
         GEN.put(rv, gen);
 
-        float startOffset = AndroidUtilities.dp(22);
+        float startOffset = AndroidUtilities.dp(12);
         for (int i = 0; i < n; i++) {
             final View child = rv.getChildAt(i);
             if (child == null) {

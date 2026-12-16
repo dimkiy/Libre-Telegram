@@ -685,6 +685,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int prizmaLibreRow;
     private int prizmaLibreSectionRow;
     private int prizmaSettingsRow;
+    private int communityRow;
     private int notificationsDividerRow;
     private int notificationsRow;
     private int bizHoursRow;
@@ -5173,6 +5174,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 presentFragment(new DataSettingsActivity());
             } else if (position == chatRow) {
                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+            } else if (position == communityRow) {
+                presentFragment(new LibreExtensionsActivity());
             } else if (position == prizmaSettingsRow) {
                 if (getParentActivity() != null) {
                     org.telegram.ui.Components.PrizmaStealthSheet.show(getParentActivity(), ProfileActivity.this);
@@ -7343,7 +7346,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return dp(needInsetForStories() ? 24 : 38);
             }
         }
-        return dp(50);
+        return org.telegram.ui.Components.PrizmaStreamer.avatarRadius(dp(50));
     }
 
     private void updateTtlIcon() {
@@ -11775,6 +11778,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         prizmaLibreRow = -1;
         prizmaLibreSectionRow = -1;
         prizmaSettingsRow = -1;
+        communityRow = -1;
         settingsTimerRow = -1;
         settingsKeyRow = -1;
         notificationsDividerRow = -1;
@@ -11897,6 +11901,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                 settingsSectionRow2 = rowCount++;
                 prizmaSettingsRow = rowCount++;
+                communityRow = rowCount++;
                 chatRow = rowCount++;
                 privacyRow = rowCount++;
                 notificationRow = rowCount++;
@@ -14971,6 +14976,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         textCell.setTextAndIcon(LocaleController.getString(R.string.ChatSettings), R.drawable.msg2_discussion, true);
                     } else if (position == prizmaSettingsRow) {
                         textCell.setTextAndIcon("Libre", R.drawable.msg2_secret, true);
+                    } else if (position == communityRow) {
+                        textCell.setTextAndIcon("Сообщество", R.drawable.msg_groups, true);
                     } else if (position == filtersRow) {
                         textCell.setTextAndIcon(LocaleController.getString(R.string.Filters), R.drawable.msg2_folder, true);
                     } else if (position == stickersRow) {
@@ -15494,7 +15501,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     position == questionRow || position == devicesRow || position == filtersRow || position == stickersRow ||
                     position == faqRow || position == policyRow || position == sendLogsRow || position == sendLastLogsRow ||
                     position == clearLogsRow || position == switchBackendRow || position == setAvatarRow || position == addToGroupButtonRow || position == inviteToBotRow ||
-                    position == addToContactsRow || position == liteModeRow || position == premiumGiftingRow || position == businessRow || position == prizmaSettingsRow ||
+                    position == addToContactsRow || position == liteModeRow || position == premiumGiftingRow || position == businessRow || position == communityRow || position == prizmaSettingsRow ||
                     position == botStarsBalanceRow || position == botTonBalanceRow || position == channelBalanceRow || position == botPermissionLocation ||
                     position == botPermissionBiometry || position == botPermissionEmojiStatus || position == tonRow
             ) {
@@ -16815,6 +16822,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, settingsSectionRow, sparseIntArray);
             put(++pointer, settingsSectionRow2, sparseIntArray);
             put(++pointer, prizmaSettingsRow, sparseIntArray);
+            put(++pointer, communityRow, sparseIntArray);
             put(++pointer, notificationRow, sparseIntArray);
             put(++pointer, languageRow, sparseIntArray);
             put(++pointer, premiumRow, sparseIntArray);

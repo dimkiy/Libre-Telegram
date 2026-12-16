@@ -1,4 +1,5 @@
 package org.telegram.ui;
+import org.telegram.messenger.LibreRules;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -340,7 +341,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private void setSkipDrawSelector(boolean skipDrawSelector) {
         drawCustomSelector = skipDrawSelector;
         if (drawCustomSelector) {
-            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), dock ? 1f : 0.09f));
+            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), dock ? 1f : 0.14f));
         }
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
@@ -364,6 +365,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (drawCustomSelector) {
+            LibreRules design=LibreRules.get(LibreRules.THEME);
+            float rounding=design==null?.40f:design.round;
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
@@ -371,7 +374,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             canvas.drawRoundRect(
                     x - sWidth / 2f, (getHeight() - sHeight) / 2f,
                     x + sWidth / 2f, (getHeight() + sHeight) / 2f,
-                    sHeight / 2f, sHeight / 2f, selectorPaint);
+                    sHeight * rounding, sHeight * rounding, selectorPaint);
         }
 
         super.dispatchDraw(canvas);

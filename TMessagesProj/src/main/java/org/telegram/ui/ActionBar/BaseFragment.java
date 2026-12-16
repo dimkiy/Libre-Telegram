@@ -321,6 +321,10 @@ public abstract class BaseFragment {
         }
 
         onViewCreated(view);
+        // On Android 12+ stretching a rendered glass source also distorts the controls sampled by its panes.
+        if (listViewForSimpleGlass != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            listViewForSimpleGlass.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
         return view;
     }
 

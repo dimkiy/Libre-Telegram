@@ -450,6 +450,10 @@ public class PrizmaLibrary extends Dialog {
                 addView(iv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
                 return;
             }
+            if (p.id == PrizmaPlaylist.DEFAULT_ID) {
+                addView(new LibrePlaylistArt(c),LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,LayoutHelper.MATCH_PARENT));
+                return;
+            }
             ArrayList<MessageObject> first = PrizmaPlaylist.firstMessages(p.id, 4);
             if (first.isEmpty()) {
                 int[] pair = PrizmaPlaylistSheet.PALETTE[Math.abs((p.name == null ? "" : p.name).hashCode() % PrizmaPlaylistSheet.PALETTE.length)];

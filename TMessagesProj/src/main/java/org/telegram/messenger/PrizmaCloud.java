@@ -89,8 +89,6 @@ public final class PrizmaCloud {
 
     public static class Remote {
         public long id;
-        public long since;
-        public long views = -1;
         public String bannerUrl;
         public boolean bannerVideo;
         public int bannerVer;
@@ -305,8 +303,6 @@ public final class PrizmaCloud {
                         JSONObject o = new JSONObject(r.body);
                         remote = new Remote();
                         remote.id = userId;
-                        remote.since = o.optLong("since", 0);
-                        remote.views = o.optLong("views", -1);
                         remote.showcaseVer = o.optInt("showcase", 0);
                         JSONObject clan = o.optJSONObject("clan");
                         if (clan != null) {
@@ -539,7 +535,6 @@ public final class PrizmaCloud {
                 list.put(o);
             }
             body.put("list", list);
-            body.put("since", PrizmaSocial.librSince() / 1000L);
         } catch (Throwable e) {
             return;
         }
@@ -773,30 +768,6 @@ public final class PrizmaCloud {
 
     public static boolean bitmapPending(String path) {
         return path != null && decoding.contains(path);
-    }
-
-    private static final HashSet<Long> viewedToday = new HashSet<>();
-    private static long viewedDay;
-
-    public static void markView(int account, long userId) {
-        if (!enabled() || PrizmaSocial.noViewMark() || userId <= 0) return;
-        if (userId == UserConfig.getInstance(account).getClientUserId()) return;
-        long day = System.currentTimeMillis() / 86_400_000L;
-        if (day != viewedDay) {
-            viewedDay = day;
-            viewedToday.clear();
-        }
-        if (!viewedToday.add(userId)) return;
-        withToken(account, token -> {
-            if (token == null) return;
-            final String host = host();
-            api.execute(() -> {
-                HashMap<String, String> h = new HashMap<>();
-                h.put("Authorization", "Bearer " + token);
-                PrizmaNet.Response r = PrizmaNet.request("POST", host + "/v1/view/" + userId, h, new byte[0], 15000);
-                if (r.code == 401) AndroidUtilities.runOnUIThread(() -> dropToken(account));
-            });
-        });
     }
 
     public static void syncOwnBanner(int account) {

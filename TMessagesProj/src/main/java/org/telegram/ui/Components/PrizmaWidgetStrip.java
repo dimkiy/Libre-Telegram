@@ -1,4 +1,5 @@
 package org.telegram.ui.Components;
+import org.telegram.messenger.LibreRules;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -247,7 +248,11 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         if(!touchingCards) postDelayed(settleCards,120);
     }
 
+    private int rulesVersion;
+    private org.telegram.messenger.Utilities.Callback<String> pluginLauncher;
+    public void setPluginLauncher(org.telegram.messenger.Utilities.Callback<String> callback){pluginLauncher=callback;}
     private void rebuild() {
+        rulesVersion=LibreRules.revision;
         row.removeAllViews();
         for (int i = 0; i < widgets.size(); i++) {
             final Widget w = widgets.get(i);
@@ -260,7 +265,7 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
             });
             c.setContentDescription(title(w) + ". Удерживайте для настройки");
             PrizmaMotion.pressable(c);
-            if (isAttachedToWindow() && android.os.Build.VERSION.SDK_INT >= 26 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            if (isAttachedToWindow() && PrizmaMotion.lively()) {
                 c.setTranslationY(AndroidUtilities.dp(8));
                 c.setAlpha(0f);
                 c.animate().translationY(0).alpha(1).setStartDelay(Math.min(i,5)*25L)
@@ -268,6 +273,31 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
                     .withEndAction(() -> c.animate().setStartDelay(0)).start();
             }
             row.addView(c, LayoutHelper.createLinear(w.wide ? 336 : 164, 132, 0, 0, 8, 0));
+        }
+        int account=org.telegram.messenger.UserConfig.selectedAccount;
+        for(LibreRules r:LibreRules.list(account,LibreRules.WIDGET)){
+            android.widget.TextClock clock=new android.widget.TextClock(getContext());
+            String caption=r.title;
+            try{
+                String state=org.telegram.messenger.LibrePlugin.prefs(account).getString(r.id+"_state","{}");
+                String value=new org.json.JSONObject(state).optString("widget","");
+                if(org.telegram.messenger.LibrePlugin.label(value))caption=value;
+            }catch(Exception ignored){}
+            String format="'"+r.widget.replace("'","''")+"\n'HH:mm'\n"+caption.replace("'","''")+"'";
+            clock.setFormat24Hour(format);
+            clock.setFormat12Hour(format.replace("HH:mm","h:mm a"));
+            clock.setTextSize(15);
+            clock.setMaxLines(5);
+            clock.setEllipsize(TextUtils.TruncateAt.END);
+            clock.setTextColor(0xffffffff);
+            clock.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff48318c,0xff165378});
+            bg.setCornerRadius(AndroidUtilities.dp(22));
+            clock.setBackground(bg);
+            clock.setOnClickListener(v->{if(pluginLauncher!=null && account==org.telegram.messenger.UserConfig.selectedAccount)pluginLauncher.run(r.id);});
+            PrizmaMotion.pressable(clock);
+            row.addView(clock,LayoutHelper.createLinear(164,132,0,0,8,0));
         }
         AddCard add = new AddCard(getContext());
         add.setOnClickListener(v -> chooseType());
@@ -281,7 +311,22 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         refresh();
     }
 
+    private static boolean offline(Widget w) {
+        return ("coin".equals(w.type) || "fx".equals(w.type) || "weather".equals(w.type))
+                && !org.telegram.messenger.PrizmaConfig.widgetNetwork();
+    }
+
     private void open(Widget w) {
+        if (offline(w)) {
+            new android.app.AlertDialog.Builder(getContext()).setTitle("Обновлять виджеты?")
+                .setMessage("Для всех виджетов разрешить запросы к CoinGecko, Open-Meteo и open.er-api.com. Сервисы увидят IP и выбранные города или валюты. Отключить можно в Libre Shield.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Разрешить", (d, i) -> {
+                    org.telegram.messenger.PrizmaConfig.setWidgetNetwork(true);
+                    rebuild();
+                    refresh();
+                }).show();
+            return;
+        }
         String link = w.type.equals("link") ? w.a : w.link;
         if (!TextUtils.isEmpty(link)) {
             openLink(getContext(), link);
@@ -544,6 +589,19 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
     }
 
     private void commit(Widget w, int index) {
+        boolean lookup = !TextUtils.isEmpty(w.a) && (w.type.equals("clock") ||
+                (w.type.equals("coin") && popular(w.a)==null));
+        if(lookup && !org.telegram.messenger.PrizmaConfig.widgetNetwork()){
+            String service=w.type.equals("clock")?"Open-Meteo":"CoinGecko";
+            new android.app.AlertDialog.Builder(getContext()).setTitle("Разовый поиск")
+                    .setMessage("Передать запрос «"+w.a+"» в "+service+"? Сервис увидит IP. Фоновые обновления останутся выключенными.")
+                    .setNegativeButton("Отмена",null)
+                    .setPositiveButton("Найти",(d,i)->commitChecked(w,index)).show();
+            return;
+        }
+        commitChecked(w,index);
+    }
+    private void commitChecked(Widget w, int index) {
         switch (w.type) {
             case "fx":
                 w.a = TextUtils.isEmpty(w.a) ? "USD" : w.a.toUpperCase(Locale.ROOT);
@@ -661,7 +719,12 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
         }
     }
 
+    private Boolean lastNetwork;
     public void refresh() {
+        boolean network = org.telegram.messenger.PrizmaConfig.widgetNetwork();
+        if (rulesVersion!=LibreRules.revision || lastNetwork != null && lastNetwork != network) rebuild();
+        lastNetwork = network;
+        if (!network) return;
         long now = System.currentTimeMillis();
         HashMap<String, ArrayList<String>> coinsByCurrency = new HashMap<>();
         ArrayList<String> bases = new ArrayList<>();
@@ -1017,6 +1080,11 @@ public class PrizmaWidgetStrip extends HorizontalScrollView {
             canvas.drawText(head, 0, head.length(), pad + AndroidUtilities.dp(28), cy - (title.descent() + title.ascent()) / 2f, title);
 
             small.setColor(gray);
+            if (offline(widget)) {
+                canvas.drawText("Без сети", pad, AndroidUtilities.dp(72), title);
+                canvas.drawText("Разрешить запросы", pad, AndroidUtilities.dp(104), small);
+                return;
+            }
             switch (widget.type) {
                 case "coin": drawCoin(canvas, w, h, pad, gray); break;
                 case "fx": drawFx(canvas, w, pad); break;

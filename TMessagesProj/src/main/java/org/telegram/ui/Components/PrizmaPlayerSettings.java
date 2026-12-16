@@ -148,7 +148,6 @@ public final class PrizmaPlayerSettings {
         }
         beat.addView(toggle("Пульс краёв", "Края экрана подсвечиваются цветом обложки в такт басу.", PrizmaConfig::playerEdges, PrizmaConfig::setPlayerEdges));
         divider(beat);
-        beat.addView(toggle("Вибрация в такт", "Телефон легко отзывается на удары. Тратит чуть больше заряда.", PrizmaConfig::playerHaptics, PrizmaConfig::setPlayerHaptics));
         content.addView(beat);
 
         section("Клипы");

@@ -84,7 +84,11 @@ dependencies {
     implementation 'com.google.mlkit:genai-prompt:1.0.0-beta2'
     implementation 'com.android.billingclient:billing:8.0.0'
     implementation 'com.google.code.gson:gson:2.11.0'
-    implementation 'com.google.guava:guava:31.1-android'
+    implementation 'com.google.guava:guava:33.3.1-android'
+    implementation 'androidx.concurrent:concurrent-futures:1.2.0'
+    // classes.jar from Google's resource-free androidx.javascriptengine:javascriptengine:1.0.0 AAR.
+    // Only reached on API 26+ with a compatible WebView.
+    implementation files('libs/androidx-javascriptengine-1.0.0.jar')
     implementation 'com.google.android.play:integrity:1.3.0'
     implementation 'com.google.android.gms:play-services-safetynet:18.0.1'
 

@@ -1,4 +1,5 @@
 package org.telegram.ui.Components;
+import org.telegram.messenger.LibreRules;
 
 import android.annotation.SuppressLint;
 import android.provider.Settings;
@@ -66,6 +67,7 @@ public final class PrizmaMotion {
     private PrizmaMotion() {}
 
     public static boolean calm() {
+        if (PrizmaConfig.quietMotion()) return true;
         long now = System.currentTimeMillis();
         if (now - calmCheckedAt > 5000) {
             calmCheckedAt = now;
@@ -80,6 +82,7 @@ public final class PrizmaMotion {
     }
 
     public static boolean lively() {
+        if (PrizmaConfig.quietMotion()) return false;
         return !calm() && PrizmaConfig.fancyEffects();
     }
 
@@ -218,7 +221,8 @@ public final class PrizmaMotion {
     public static void press(View v, boolean down) {
         if (v == null) return;
         if (down) {
-            scaleTo(v, 0.955f, FOLLOW);
+            LibreRules motion=LibreRules.get(LibreRules.MOTION);
+            scaleTo(v, motion==null?.955f:motion.press, FOLLOW);
         } else {
             scaleTo(v, 1f, POP);
         }
@@ -245,7 +249,8 @@ public final class PrizmaMotion {
             return;
         }
         v.setAlpha(0f);
-        v.setTranslationY(fromDp * v.getResources().getDisplayMetrics().density);
+        LibreRules motion=LibreRules.get(LibreRules.MOTION);
+        v.setTranslationY((motion==null?1:motion.travel) * fromDp * v.getResources().getDisplayMetrics().density);
         v.postOnAnimationDelayed(() -> {
             to(v, DynamicAnimation.ALPHA, 1f, FADE);
             to(v, DynamicAnimation.TRANSLATION_Y, 0f, SETTLE);

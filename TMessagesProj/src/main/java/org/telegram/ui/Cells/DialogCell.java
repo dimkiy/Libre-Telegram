@@ -448,6 +448,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private long currentDialogId;
     private android.graphics.Paint prizmaStripePaint;
     private android.graphics.Paint prizmaArchiveCoverPaint;
+    private android.graphics.Paint libreMarker;
     private String customMessage;
 
     private boolean prizmaVeilBuilt;
@@ -4964,6 +4965,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             canvas.restore();
         }
 
+        if (currentDialogFolderId == 0 && getIsPinned() && translationX == 0 && rightFragmentOpenedProgress < 1f) {
+            if (libreMarker == null) libreMarker = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            libreMarker.setColor(Theme.getColor(Theme.key_chats_actionBackground, resourcesProvider));
+            libreMarker.setAlpha((int)(185 * (1f - rightFragmentOpenedProgress)));
+            float x = LocaleController.isRTL ? getMeasuredWidth() - dp(5) : dp(2);
+            float y = getMeasuredHeight() * .5f;
+            canvas.drawRoundRect(x, y - dp(13), x + dp(3), y + dp(13), dp(2), dp(2), libreMarker);
+        }
         if (useSeparator) {
             int left;
             if (fullSeparator || currentDialogFolderId != 0 && archiveHidden && !fullSeparator2 || fullSeparator2 && !archiveHidden) {

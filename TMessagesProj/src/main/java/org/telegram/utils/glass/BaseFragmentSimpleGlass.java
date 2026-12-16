@@ -167,11 +167,11 @@ public class BaseFragmentSimpleGlass {
         final GlassFadeBlurredDrawable glassBlurredFadeDrawable = new GlassFadeBlurredDrawable(blurredSource);
 
         final GlassFadeRangeParams gradientRangeMask = new GlassFadeRangeParams(
-                dp(32), GlassFadeRangeParams.Gravity.START, 0, 0);
+                dp(40), GlassFadeRangeParams.Gravity.START, 0, 0);
         final GlassFadeRangeParams gradientRangeFade = new GlassFadeRangeParams(
-                dp(56), GlassFadeRangeParams.Gravity.START, 0, 0);
+                dp(68), GlassFadeRangeParams.Gravity.START, 0, 0);
         final GlassFadeRangeParams gradientRangeFallback = new GlassFadeRangeParams(
-                dp(48), GlassFadeRangeParams.Gravity.START, 0, 0);
+                dp(54), GlassFadeRangeParams.Gravity.START, 0, 0);
 
         glassBlurredFadeDrawable.setDirection(GlassFadeDirection.TOP);
         glassBlurredFadeDrawable.setOverlayColorSource(overlayColorSource);
@@ -194,7 +194,7 @@ public class BaseFragmentSimpleGlass {
     /** The content fading out over the navigation bar, of a glass engine and its blurred source (e.g. the attach menu's). */
     @NonNull
     public static GlassFadeBlurredDrawable createNavigationBarFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSourceColor overlayColorSource, View view) {
-        return createBottomFadeDrawable(glassEngine, blurredSource, overlayColorSource, view, dp(28), dp(40), dp(30));
+        return createBottomFadeDrawable(glassEngine, blurredSource, overlayColorSource, view, dp(34), dp(48), dp(36));
     }
 
     /**

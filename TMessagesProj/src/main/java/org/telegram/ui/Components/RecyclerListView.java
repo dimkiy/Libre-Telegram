@@ -1404,6 +1404,16 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
         }
         child.setPressed(pressed);
+        if (child instanceof org.telegram.ui.Cells.TextSettingsCell
+                || child instanceof org.telegram.ui.Cells.TextCheckCell
+                || child instanceof org.telegram.ui.Cells.UserCell
+                || child instanceof org.telegram.ui.SettingsActivity.SettingCell) {
+            if (PrizmaMotion.lively()) {
+                PrizmaMotion.scaleTo(child, pressed ? .985f : 1f, pressed ? PrizmaMotion.FOLLOW : PrizmaMotion.SOFT);
+            } else if (!pressed) {
+                PrizmaMotion.snapScale(child, 1f);
+            }
+        }
     }
 
     protected boolean allowSelectChildAtPosition(float x, float y) {

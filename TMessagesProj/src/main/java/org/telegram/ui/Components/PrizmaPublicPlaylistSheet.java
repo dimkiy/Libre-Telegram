@@ -87,10 +87,17 @@ public final class PrizmaPublicPlaylistSheet {
         LinearLayout v = new LinearLayout(ctx);
         v.setOrientation(LinearLayout.VERTICAL);
         v.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(18), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+        GradientDrawable wash = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x345f51dc,0x12ad58e1,0x00ad58e1});
+        wash.setCornerRadius(AndroidUtilities.dp(24));
+        v.setBackground(wash);
+        int side=Math.max(98,Math.min(170,(int)(AndroidUtilities.displaySize.y / AndroidUtilities.density * .19f)));
+        v.addView(new LibrePlaylistArt(ctx), LayoutHelper.createLinear(side,side,Gravity.CENTER_HORIZONTAL,0,6,0,15));
         TextView title = new TextView(ctx);
+        title.setGravity(Gravity.CENTER);
         title.setText(name);
         title.setTextColor(text);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 21);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
         title.setTypeface(AndroidUtilities.bold());
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -98,6 +105,7 @@ public final class PrizmaPublicPlaylistSheet {
         TextView sub = new TextView(ctx);
         sub.setText("Плейлист " + (owner != null ? UserObject.getFirstName(owner) : "") + " · " + entries.size() + " "
                 + PrizmaSocial.plural(entries.size(), "трек", "трека", "треков"));
+        sub.setGravity(Gravity.CENTER);
         sub.setTextColor(gray);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         v.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 2, 4, 12));
@@ -109,7 +117,8 @@ public final class PrizmaPublicPlaylistSheet {
         play.setOnClickListener(x -> playFrom(ctx, account, userId, entries, firstPlayable(entries), () -> {
             if (ref[0] != null) ref[0].dismiss();
         }));
-        buttons.addView(play, LayoutHelper.createLinear(0, 44, 1f, 0, 0, 6, 0));
+        PrizmaMotion.pressable(play);
+        buttons.addView(play, LayoutHelper.createLinear(0, 48, 1f, 0, 0, 6, 0));
         TextView keep = pill(ctx, "Сохранить себе", false);
         keep.setOnClickListener(x -> {
             ArrayList<MessageObject> ready = playable(entries);
@@ -128,8 +137,9 @@ public final class PrizmaPublicPlaylistSheet {
                     : "Плейлист сохранён в «Мои плейлисты»", Toast.LENGTH_LONG).show();
             if (ref[0] != null) ref[0].dismiss();
         });
-        buttons.addView(keep, LayoutHelper.createLinear(0, 44, 1f, 6, 0, 0, 0));
-        v.addView(buttons, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 0, 0, 10));
+        PrizmaMotion.pressable(keep);
+        buttons.addView(keep, LayoutHelper.createLinear(0, 48, 1f, 6, 0, 0, 0));
+        v.addView(buttons, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 10));
 
         for (int i = 0; i < entries.size(); i++) {
             final Entry e = entries.get(i);
@@ -167,6 +177,7 @@ public final class PrizmaPublicPlaylistSheet {
             row.setOnClickListener(x -> playFrom(ctx, account, userId, entries, index, () -> {
                 if (ref[0] != null) ref[0].dismiss();
             }));
+            PrizmaMotion.pressable(row);
             v.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
@@ -176,6 +187,7 @@ public final class PrizmaPublicPlaylistSheet {
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((int) (AndroidUtilities.displaySize.y * 0.78f), MeasureSpec.AT_MOST));
             }
         };
+        sv.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
         sv.setNestedScrollingEnabled(true);
         sv.addView(v);
         BottomSheet.Builder b = new BottomSheet.Builder(ctx);
@@ -446,11 +458,11 @@ public final class PrizmaPublicPlaylistSheet {
         t.setTypeface(AndroidUtilities.bold());
         if (filled) {
             t.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
-            t.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 10));
+            t.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 24));
         } else {
             t.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
             GradientDrawable d = new GradientDrawable();
-            d.setCornerRadius(AndroidUtilities.dp(10));
+            d.setCornerRadius(AndroidUtilities.dp(24));
             d.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f));
             t.setBackground(d);
         }

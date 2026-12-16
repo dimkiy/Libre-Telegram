@@ -1714,6 +1714,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int view_as_topics = 59;
 
     private final static int search = 40;
+    private final static int libre_plugins = 9105;
     private final static int prizma_history = 9101;
     private final static int prizma_top = 9102;
     private final static int prizma_ai_summary = 9103;
@@ -4091,6 +4092,9 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == bot_settings) {
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
+                } else if (id == libre_plugins) {
+                    if (chatActivityEnterView != null && getParentActivity() != null)
+                        LibreDraftPlugins.open(getParentActivity(),currentAccount,chatActivityEnterView);
                 } else if (id == prizma_history) {
                     presentFragment(new PrizmaHistoryActivity(getDialogId()));
                 } else if (id == prizma_ai_rewrite) {
@@ -4517,6 +4521,8 @@ public class ChatActivity extends BaseFragment implements
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
             }
+            if (currentEncryptedChat == null && LibreDraftPlugins.available(currentAccount))
+                headerItem.lazilyAddSubItem(libre_plugins, R.drawable.msg_edit, "Расширения для черновика");
             headerItem.lazilyAddSubItem(prizma_top, R.drawable.msg_go_up, "В начало чата");
             if (org.telegram.messenger.PrizmaConfig.keepHistory()) {
                 headerItem.lazilyAddSubItem(prizma_history, R.drawable.msg_delete, "Удалённые и правки");

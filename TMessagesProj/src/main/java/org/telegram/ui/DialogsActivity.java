@@ -7,6 +7,7 @@
  */
 
 package org.telegram.ui;
+import org.telegram.messenger.LibreRules;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -4486,7 +4487,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             want = false;
                         }
                         long now = System.currentTimeMillis();
-                        if (want != shown && (!canUp || now - prizmaWidgetsForcedAt > 380)) {
+                        if (org.telegram.messenger.PrizmaConfig.widgetPinned()) want = true;
+                        if (want != shown && (want || now - prizmaWidgetsForcedAt > 380 || first > 0)) {
                             prizmaWidgetsForcedAt = now;
                             prizmaWidgetsShown = want;
                             topPanelLayout.setViewVisible(prizmaWidgets, want, true);
@@ -4847,6 +4849,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             topPanelLayout.addView(dialogsHintCell);
             if (folderId == 0 && communityId == 0 && !isInPreviewMode() && org.telegram.messenger.PrizmaConfig.searchWidgets()) {
                 prizmaWidgets = new org.telegram.ui.Components.PrizmaWidgetStrip(context);
+                prizmaWidgets.setPluginLauncher(id -> presentFragment(LibreExtensionsActivity.forModule(id)));
                 prizmaWidgets.setOnWallet(() -> getMessagesController().openByUserName("walt", DialogsActivity.this, 0));
                 topPanelLayout.addView(prizmaWidgets);
                 topPanelLayout.setPriority(prizmaWidgets, 10);
@@ -7087,6 +7090,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         super.onResume();
         if (prizmaWidgets != null) {
             prizmaWidgets.refresh();
+            if (topPanelLayout != null && org.telegram.messenger.PrizmaConfig.widgetPinned()) {
+                topPanelLayout.setViewVisible(prizmaWidgets, true, false);
+            }
         }
         listViewTick();
         if (dialogStoriesCell != null) {
@@ -13668,6 +13674,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             launchActivity = null;
         }
 
+        if (communityId == 0 && folderId == 0 && !onlySelect) {
+            io.add(R.drawable.msg_groups, "Расширения Libre", () -> presentFragment(new LibreExtensionsActivity()));
+            for(LibreRules rule:LibreRules.list(currentAccount,LibreRules.MENU)){
+                io.add(R.drawable.msg_groups,"Плагин · "+rule.menu,()->presentFragment(LibreExtensionsActivity.forModule(rule.id)));
+            }
+            io.add(R.drawable.msg2_secret, "Libre Shield", () -> presentFragment(new LibreShieldActivity()));
+            io.addGap();
+        }
         if (launchActivity != null && !SharedConfig.passcodeHash.isEmpty()) {
             io.add(R.drawable.outline_header_lock_24, "Заблокировать Libre", () -> {
                 if (SharedConfig.passcodeHash.isEmpty() || launchActivity.isFinishing()) return;

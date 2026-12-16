@@ -96,6 +96,14 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
 public class ActionBarMenuItem extends FrameLayout {
+    private boolean librePressed;
+    @Override public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        if (pressed == librePressed) return;
+        if (pressed && (getWidth() > AndroidUtilities.dp(72) || !org.telegram.ui.Components.PrizmaMotion.lively())) return;
+        librePressed = pressed;
+        org.telegram.ui.Components.PrizmaMotion.press(this, pressed);
+    }
 
     private FrameLayout wrappedSearchFrameLayout;
 

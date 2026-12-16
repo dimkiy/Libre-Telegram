@@ -43,7 +43,7 @@ public class PrizmaGlassBar extends FrameLayout {
         names.setOrientation(LinearLayout.VERTICAL);
         title = new TextView(context);
         title.setText(text);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(ink);
         title.setSingleLine(true);
@@ -64,7 +64,7 @@ public class PrizmaGlassBar extends FrameLayout {
 
         frame.addView(this, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, height(), Gravity.TOP));
         frame.addEdgePane(this);
-        frame.addPane(back, AndroidUtilities.dp(20), true);
+        frame.addPane(back, AndroidUtilities.dp(16), true);
     }
 
     public static int height() {
@@ -89,7 +89,7 @@ public class PrizmaGlassBar extends FrameLayout {
         v.setOnClickListener(view -> onClick.run());
         PrizmaFeedKit.press(v, 0.86f);
         actions.addView(v, LayoutHelper.createLinear(40, 40, 8, 0, 0, 0));
-        frame.addPane(v, AndroidUtilities.dp(20), true);
+        frame.addPane(v, AndroidUtilities.dp(16), true);
         return v;
     }
 

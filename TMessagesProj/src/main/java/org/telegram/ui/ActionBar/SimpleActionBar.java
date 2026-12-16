@@ -175,10 +175,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         final BlurredBackgroundColorProvider buttonsColors = buttonsGlassColorProvider != null ? buttonsGlassColorProvider : glassColorProvider;
         glassBack = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
-        glassMenu = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
+        glassMenu = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(18)).setPadding(dp(6));
         glassDone = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
         glassSearchClose = factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6));
-        glassTitle = titleGlass ? factory.create(this).setColorProvider(buttonsColors).setRadius(dp(23)).setPadding(dp(6)) : null;
+        glassTitle = titleGlass ? factory.create(this).setColorProvider(buttonsColors).setRadius(dp(18)).setPadding(dp(6)) : null;
         glassMenuRadius = dp(23);
         invalidate();
     }
@@ -2256,7 +2256,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             final SimpleTextView view = new SimpleTextView(getContext());
             view.setGravity(Gravity.CENTER);
             view.setTypeface(AndroidUtilities.bold());
-            view.setTextSize(17);
+            view.setTextSize(18);
             view.setTextColor(titleColor);
             view.setEmojiColor(titleColor);
             view.setDrawablePadding(dp(4));

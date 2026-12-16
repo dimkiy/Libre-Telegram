@@ -809,9 +809,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(778, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_privacy, "Libre", "Плеер, приватность, оформление"));
-        items.add(SettingCell.Factory.of(779, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.search_music_filled, "Мой плейлист", "Лайкнутая музыка в одном месте"));
-        items.add(SettingCell.Factory.of(780, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_filled_data_music, "Музыка", "Найти и слушать любой трек из Telegram"));
-        items.add(SettingCell.Factory.of(781, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.msg_contacts, "Обмен контактом", "Поднесите телефоны друг к другу — NFC или QR"));
+        items.add(SettingCell.Factory.of(782, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.msg_groups, "Сообщество", "Каталог, редактор и мои расширения"));
+        items.add(SettingCell.Factory.of(780, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_filled_data_music, "Моя музыка"));
+        items.add(SettingCell.Factory.of(779, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.search_music_filled, "Мой плейлист"));
+        items.add(SettingCell.Factory.of(781, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.msg_contacts, "Обмен контактами по NFC"));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
         items.add(SettingCell.Factory.of(5, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.settings_sounds, getString(R.string.SettingsNotifications), getString(R.string.SettingsNotificationsInfo)));
@@ -884,6 +885,41 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
+    private void openLibreTool(int id) {
+        switch (id) {
+            case 779:
+                if (getParentActivity() != null) {
+                    org.telegram.ui.Components.PrizmaPlaylistSheet.show(getParentActivity());
+                }
+                break;
+            case 781:
+                org.telegram.ui.Components.PrizmaNfcExchange.show(getParentActivity());
+                break;
+            case 780:
+                if (getParentActivity() != null) {
+                    org.telegram.ui.Stories.recorder.SelectAudioAlert sheet =
+                            new org.telegram.ui.Stories.recorder.SelectAudioAlert(getParentActivity(), selected -> {
+                                if (selected == null || selected.getDocument() == null) {
+                                    return;
+                                }
+                                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                                    try {
+                                        java.util.ArrayList<org.telegram.messenger.MessageObject> list = new java.util.ArrayList<>();
+                                        list.add(selected);
+                                        org.telegram.messenger.MediaController.getInstance().setPlaylist(list, selected, 0);
+                                        org.telegram.messenger.MediaController.getInstance().playMessage(selected);
+                                        if (getParentActivity() != null) {
+                                            org.telegram.ui.Components.PrizmaFullPlayer.show(getParentActivity());
+                                        }
+                                    } catch (Throwable ignore) {}
+                                }, 280);
+                            }, null);
+                    sheet.show();
+                }
+                break;
+        }
+    }
+
     private void onClick(UItem item, View view, int position, float x, float y) {
         if (item.object instanceof TLRPC.TL_attachMenuBot) {
             TLRPC.TL_attachMenuBot attachMenuBot = (TLRPC.TL_attachMenuBot) item.object;
@@ -924,39 +960,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         switch (item.id) {
+            case 779:
+            case 780:
+            case 781:
+                openLibreTool(item.id);
+                break;
+            case 782:
+                presentFragment(new LibreExtensionsActivity());
+                break;
             case 778:
                 if (getParentActivity() != null) {
                     org.telegram.ui.Components.PrizmaStealthSheet.show(getParentActivity(), this);
-                }
-                break;
-            case 779:
-                if (getParentActivity() != null) {
-                    org.telegram.ui.Components.PrizmaPlaylistSheet.show(getParentActivity());
-                }
-                break;
-            case 781:
-                org.telegram.ui.Components.PrizmaNfcExchange.show(getParentActivity());
-                break;
-            case 780:
-                if (getParentActivity() != null) {
-                    org.telegram.ui.Stories.recorder.SelectAudioAlert sheet =
-                            new org.telegram.ui.Stories.recorder.SelectAudioAlert(getParentActivity(), selected -> {
-                                if (selected == null || selected.getDocument() == null) {
-                                    return;
-                                }
-                                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                                    try {
-                                        java.util.ArrayList<org.telegram.messenger.MessageObject> list = new java.util.ArrayList<>();
-                                        list.add(selected);
-                                        org.telegram.messenger.MediaController.getInstance().setPlaylist(list, selected, 0);
-                                        org.telegram.messenger.MediaController.getInstance().playMessage(selected);
-                                        if (getParentActivity() != null) {
-                                            org.telegram.ui.Components.PrizmaFullPlayer.show(getParentActivity());
-                                        }
-                                    } catch (Throwable ignore) {}
-                                }, 280);
-                            }, null);
-                    sheet.show();
                 }
                 break;
             case 1:
@@ -1346,7 +1360,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             subtitleView = new TextView(context);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+            subtitleView.setSingleLine(true);
+            subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
 
             valueView = new TextView(context);
             valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
@@ -1407,7 +1423,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 60 : 50), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(dp(mini ? 48 : twoLines ? 56 : 50), MeasureSpec.EXACTLY)
             );
         }
 

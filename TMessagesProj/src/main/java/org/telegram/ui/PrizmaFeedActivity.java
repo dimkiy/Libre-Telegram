@@ -1,4 +1,5 @@
 package org.telegram.ui;
+import org.telegram.messenger.LibreRules;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -275,6 +276,8 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
     @Override
     public void onResume() {
         super.onResume();
+        pruneProtected(posts);
+        if (pending != null) pruneProtected(pending);
         if (adapter != null) adapter.notifyDataSetChanged();
         AndroidUtilities.cancelRunOnUIThread(freshCheck);
         AndroidUtilities.runOnUIThread(freshCheck, 4000);
@@ -489,7 +492,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
     private void openSettings() {
         Context context = getParentActivity();
         if (context == null) return;
-        int hiddenCount = PrizmaFeedKit.hidden().size();
+        int hiddenCount = PrizmaFeedKit.hidden(getUserConfig().getClientUserId()).size();
         ArrayList<CharSequence> items = new ArrayList<>();
         ArrayList<Integer> icons = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
@@ -515,7 +518,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
             items.add("Вернуть скрытые каналы (" + hiddenCount + ")");
             icons.add(R.drawable.msg_reset);
             actions.add(() -> {
-                PrizmaFeedKit.unhideAll();
+                PrizmaFeedKit.unhideAll(getUserConfig().getClientUserId());
                 reload();
             });
         }
@@ -632,7 +635,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
     private ArrayList<TLRPC.Chat> allChannels() {
         ArrayList<TLRPC.Chat> out = new ArrayList<>();
         for (TLRPC.Dialog d : getMessagesController().getAllDialogs()) {
-            if (d.id >= 0) continue;
+            if (d.id >= 0 || protectedSource(d.id)) continue;
             TLRPC.Chat chat = getMessagesController().getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat) && !chat.kicked) continue;
             out.add(chat);
@@ -651,16 +654,30 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         return a;
     }
 
+    private boolean protectedSource(long dialogId) {
+        if (!org.telegram.ui.Components.PrizmaArchiveLock.isLocked()) return false;
+        TLRPC.Dialog d = getMessagesController().dialogs_dict.get(dialogId);
+        return d != null && d.folder_id == 1;
+    }
+
+    private void pruneProtected(ArrayList<ArrayList<MessageObject>> entries) {
+        if (!org.telegram.ui.Components.PrizmaArchiveLock.isLocked()) return;
+        for(int i=entries.size()-1;i>=0;i--){
+            ArrayList<MessageObject> group=entries.get(i);
+            if(group.isEmpty() || protectedSource(group.get(0).getDialogId()))entries.remove(i);
+        }
+    }
+
     private ArrayList<TLRPC.Chat> candidates() {
         ArrayList<TLRPC.Chat> out = new ArrayList<>();
-        HashSet<Long> hide = PrizmaFeedKit.hidden();
+        HashSet<Long> hide = PrizmaFeedKit.hidden(getUserConfig().getClientUserId());
         HashSet<Long> filter = groups.get(mode);
         int now = getConnectionsManager().getCurrentTime();
         boolean forYou = FOR_YOU.equals(mode);
         ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(getMessagesController().getAllDialogs());
         Collections.sort(dialogs, (a, b) -> Integer.compare(b.last_message_date, a.last_message_date));
         for (TLRPC.Dialog d : dialogs) {
-            if (d.id >= 0) continue;
+            if (d.id >= 0 || protectedSource(d.id)) continue;
             TLRPC.Chat chat = getMessagesController().getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat) && !chat.kicked) continue;
             if (filter != null && !filter.contains(chat.id)) continue;
@@ -672,7 +689,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         }
         if (forYou) {
             for (TLRPC.Chat c : recommended) {
-                if (!hide.contains(c.id)) {
+                if (!hide.contains(c.id) && !protectedSource(-c.id)) {
                     affinity.put(c.id, 0.85f);
                     out.add(c);
                 }
@@ -743,11 +760,12 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
             if (gen != generation || published || cached == null || cached.groups.isEmpty()) return;
             getMessagesController().putChats(cached.chats, true);
             ArrayList<ArrayList<MessageObject>> restored = new ArrayList<>();
-            HashSet<Long> hide = PrizmaFeedKit.hidden();
+            HashSet<Long> hide = PrizmaFeedKit.hidden(getUserConfig().getClientUserId());
             for (ArrayList<TLRPC.Message> g : cached.groups) {
                 ArrayList<MessageObject> mg = new ArrayList<>();
                 for (TLRPC.Message msg : g) mg.add(new MessageObject(currentAccount, msg, false, false));
-                if (mg.isEmpty() || hide.contains(-mg.get(0).getDialogId())) continue;
+                if (mg.isEmpty() || hide.contains(-mg.get(0).getDialogId()) || protectedSource(mg.get(0).getDialogId())) continue;
+                if (org.telegram.ui.Components.PrizmaArchiveLock.isLocked() && getMessagesController().dialogs_dict.get(mg.get(0).getDialogId()) == null) continue;
                 restored.add(mg);
             }
             if (restored.isEmpty()) return;
@@ -782,10 +800,10 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
                 if (res instanceof TLRPC.messages_Chats) {
                     ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) res).chats;
                     getMessagesController().putChats(chats, false);
-                    HashSet<Long> hide = PrizmaFeedKit.hidden();
+                    HashSet<Long> hide = PrizmaFeedKit.hidden(getUserConfig().getClientUserId());
                     for (TLRPC.Chat c : chats) {
                         if (recommended.size() >= MAX_RECOMMENDED) break;
-                        if (c == null || !ChatObject.isChannelAndNotMegaGroup(c) || !ChatObject.isNotInChat(c) || hide.contains(c.id)) continue;
+                        if (c == null || !ChatObject.isChannelAndNotMegaGroup(c) || !ChatObject.isNotInChat(c) || hide.contains(c.id) || protectedSource(-c.id)) continue;
                         if (recommendedIds.add(c.id)) {
                             recommended.add(c);
                             fresh.add(c);
@@ -950,6 +968,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
             windowHours *= 3;
         }
         ArrayList<ArrayList<MessageObject>> ranked = take(pool.size());
+        pruneProtected(ranked);
         if (ranked.isEmpty()) {
             if (posts.isEmpty()) {
                 showState(false, "Новых постов нет. Нажмите на логотип, чтобы обновить");
@@ -984,6 +1003,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         fromCache = false;
         posts.clear();
         appeared.clear();
+        pruneProtected(ranked);
         posts.addAll(ranked);
         staggerBase = System.currentTimeMillis();
         adapter.notifyDataSetChanged();
@@ -1015,6 +1035,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         for (ArrayList<MessageObject> g : posts) shown.add(PrizmaFeedKit.key(g.get(0)));
         ArrayList<ArrayList<MessageObject>> next = new ArrayList<>();
         for (ArrayList<MessageObject> g : take(PAGE)) if (shown.add(PrizmaFeedKit.key(g.get(0)))) next.add(g);
+        pruneProtected(next);
         if (next.isEmpty()) return;
         int start = posts.size();
         posts.addAll(next);
@@ -1073,7 +1094,10 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         if (PrizmaFeedKit.wasSeen(top)) interest *= 0.45;
         double fresh = Math.exp(-hours / 20.0);
         Float aff = affinity.get(-top.getDialogId());
-        return interest * fresh * (aff == null ? 1f : aff);
+        double base=interest * fresh * (aff == null ? 1f : aff);
+        LibreRules ranking=LibreRules.get(LibreRules.FEED);
+        return ranking!=null && FOR_YOU.equals(mode)
+            ? ranking.formula.score(base,fresh,media,interest,rate,hours,len,aff==null?1:aff) : base;
     }
 
     private ArrayList<ArrayList<MessageObject>> take(int max) {
@@ -1197,7 +1221,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         items.add("Не показывать " + who);
         icons.add(R.drawable.msg_block);
         actions.add(() -> {
-            PrizmaFeedKit.hide(chatId);
+            PrizmaFeedKit.hide(getUserConfig().getClientUserId(),chatId);
             for (int i = posts.size() - 1; i >= 0; i--) if (-posts.get(i).get(0).getDialogId() == chatId) posts.remove(i);
             for (int i = pool.size() - 1; i >= 0; i--) if (-pool.get(i).get(0).getDialogId() == chatId) pool.remove(i);
             adapter.notifyDataSetChanged();
@@ -1358,11 +1382,11 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
                     }
                     if (right > left) {
                         int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-                        bar.setColor(Theme.multAlpha(ink, 0.1f));
+                        bar.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected), 0.14f));
                         float hh = AndroidUtilities.dp(34);
                         float stretch = Math.min(AndroidUtilities.dp(6), Math.max(0f, (right - left) - lensWidth) * 0.05f);
                         rect.set(left, (getHeight() - hh) / 2f + stretch, right, (getHeight() + hh) / 2f - stretch);
-                        float rr = rect.height() / 2f;
+                        float rr = rect.height() * .38f;
                         canvas.drawRoundRect(rect, rr, rr, bar);
                         bar.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
                         float lw = Math.min(AndroidUtilities.dp(18), (right - left) * 0.3f);
