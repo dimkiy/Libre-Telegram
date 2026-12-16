@@ -281,19 +281,18 @@ async def auth(request: web.Request):
     uid = check_init_data(str(body.get("init_data", "")))
     if uid is None:
         return web.json_response({"error": "bad signature"}, status=403)
-    db.execute("INSERT OR IGNORE INTO users(id, since) VALUES(?, ?)", (uid, now()))
+    db.execute("INSERT OR IGNORE INTO users(id, since) VALUES(?, 0)", (uid,))
     token = secrets.token_urlsafe(32)
     db.execute("INSERT INTO tokens(hash, user_id, created) VALUES(?, ?, ?)", (sha(token), uid, now()))
     db.execute("""DELETE FROM tokens WHERE user_id=? AND hash NOT IN
                   (SELECT hash FROM tokens WHERE user_id=? ORDER BY created DESC LIMIT 5)""", (uid, uid))
-    since = db.execute("SELECT since FROM users WHERE id=?", (uid,)).fetchone()[0]
-    return web.json_response({"token": token, "id": uid, "since": since})
+    return web.json_response({"token": token, "id": uid})
 
 
 def profile_json(row):
-    uid, since, views, banner, video, ver = row
+    uid, banner, video, ver = row
     sc = db.execute("SELECT ver FROM showcases WHERE user_id=?", (uid,)).fetchone()
-    out = {"id": uid, "since": since, "views": views, "banner": None, "showcase": sc[0] if sc else 0,
+    out = {"id": uid, "banner": None, "showcase": sc[0] if sc else 0,
            "clan": clan_brief(uid), "playlist": None}
     pl = db.execute("SELECT name, count, ver FROM public_playlists WHERE user_id=?", (uid,)).fetchone()
     if pl:
@@ -306,7 +305,7 @@ def profile_json(row):
         reported = json.loads(extra[0]) if extra and extra[0] else []
     except ValueError:
         pass
-    out["ach"] = achievements_of(uid, since, views, reported)
+    out["ach"] = achievements_of(uid, reported)
     if extra:
         status = public_status(extra[1], extra[2], extra[3])
         if status:
@@ -327,14 +326,10 @@ def public_status(s, text, until):
 
 
 CLIENT_ACH = ("dj", "listener", "nfc", "meloman")
-EARLY_UNTIL = 1796083200
-LIBRE_EPOCH = 1791331200
 
 
-def achievements_of(uid, since, views, reported):
+def achievements_of(uid, reported):
     out = [{"id": "libre"}]
-    if since and since < EARLY_UNTIL:
-        out.append({"id": "early"})
     for a in reported:
         if isinstance(a, dict) and a.get("id") in CLIENT_ACH:
             out.append({"id": a["id"], "desc": clean(a.get("desc"), 120)})
@@ -344,8 +339,6 @@ def achievements_of(uid, since, views, reported):
     posts = db.execute("SELECT COUNT(*) FROM posts WHERE author=?", (uid,)).fetchone()[0]
     if posts >= 10:
         out.append({"id": "wall", "desc": f"Написал {posts} записей на стенах"})
-    if views >= 1000:
-        out.append({"id": "popular", "desc": f"{views} просмотров профиля"})
     return out
 
 
@@ -364,12 +357,6 @@ async def put_achievements(request: web.Request):
     keep = [{"id": a["id"], "desc": clean(a.get("desc"), 120)} for a in items
             if isinstance(a, dict) and a.get("id") in CLIENT_ACH]
     db.execute("UPDATE users SET ach=? WHERE id=?", (json.dumps(keep, ensure_ascii=False), uid))
-    try:
-        since = int(body.get("since", 0))
-    except (TypeError, ValueError):
-        since = 0
-    if LIBRE_EPOCH <= since < now():
-        db.execute("UPDATE users SET since=MIN(since, ?) WHERE id=?", (since, uid))
     return web.json_response({"ok": True})
 
 
@@ -474,27 +461,12 @@ async def get_profile(request: web.Request):
         target = int(request.match_info["id"])
     except ValueError:
         return web.json_response({"error": "bad id"}, status=400)
-    row = db.execute("SELECT id, since, views, banner, banner_video, banner_ver FROM users WHERE id=?", (target,)).fetchone()
+    row = db.execute("SELECT id, banner, banner_video, banner_ver FROM users WHERE id=?", (target,)).fetchone()
     if not row:
         return web.json_response({"error": "not a libre user"}, status=404)
     return web.json_response(profile_json(row))
 
 
-@need_user
-async def view(request: web.Request):
-    uid = request["uid"]
-    try:
-        target = int(request.match_info["id"])
-    except ValueError:
-        return web.json_response({"error": "bad id"}, status=400)
-    if target == uid:
-        return web.json_response({"ok": True})
-    viewer = hmac.new(VIEW_SALT, str(uid).encode(), hashlib.sha256).hexdigest()[:20]
-    day = now() // 86400
-    cur = db.execute("INSERT OR IGNORE INTO seen(target, viewer, day) VALUES(?, ?, ?)", (target, viewer, day))
-    if cur.rowcount:
-        db.execute("UPDATE users SET views = views + 1 WHERE id=?", (target,))
-    return web.json_response({"ok": True})
 
 
 def kind_of(data: bytes):
@@ -537,7 +509,7 @@ async def put_banner(request: web.Request):
     db.execute("UPDATE users SET banner=?, banner_video=?, banner_ver=banner_ver+1 WHERE id=?", (name, int(video), uid))
     if old:
         drop_banner_file(old[0])
-    row = db.execute("SELECT id, since, views, banner, banner_video, banner_ver FROM users WHERE id=?", (uid,)).fetchone()
+    row = db.execute("SELECT id, banner, banner_video, banner_ver FROM users WHERE id=?", (uid,)).fetchone()
     return web.json_response(profile_json(row))
 
 
@@ -557,6 +529,8 @@ async def delete_me(request: web.Request):
     old = db.execute("SELECT banner FROM users WHERE id=?", (uid,)).fetchone()
     if old:
         drop_banner_file(old[0])
+    db.execute("DELETE FROM community_music WHERE uid=?", (uid,))
+    db.execute("DELETE FROM community_scripts WHERE uid=?", (uid,))
     db.execute("DELETE FROM users WHERE id=?", (uid,))
     db.execute("DELETE FROM tokens WHERE user_id=?", (uid,))
     db.execute("DELETE FROM seen WHERE target=?", (uid,))
@@ -1552,7 +1526,7 @@ async def delete_backup(request: web.Request):
 @need_user
 async def export_me(request: web.Request):
     uid = request["uid"]
-    user = db.execute("SELECT id, since, views, banner, banner_video FROM users WHERE id=?", (uid,)).fetchone()
+    user = db.execute("SELECT id, banner, banner_video FROM users WHERE id=?", (uid,)).fetchone()
     q = lambda sql, *a: db.execute(sql, a).fetchall()
     walls = db.execute("SELECT who, hidden FROM walls WHERE owner=?", (uid,)).fetchone()
     sc = db.execute("SELECT payload FROM showcases WHERE user_id=?", (uid,)).fetchone()
@@ -1561,9 +1535,9 @@ async def export_me(request: web.Request):
     bpath = backup_path(uid)
     out = {
         "telegram_id": uid,
-        "in_libre_since": user[1] if user else None,
-        "profile_views": user[2] if user else 0,
-        "banner": (f"{PUBLIC_URL}/media/b/{user[3]}" if user and user[3] else None),
+        "community_scripts": [r[0] for r in q("SELECT src FROM community_scripts WHERE uid=?", uid)],
+        "community_music": [r[0] for r in q("SELECT bits FROM community_music WHERE uid=?", uid)],
+        "banner": (f"{PUBLIC_URL}/media/b/{user[1]}" if user and user[1] else None),
         "sessions": db.execute("SELECT COUNT(*) FROM tokens WHERE user_id=?", (uid,)).fetchone()[0],
         "wall_settings": {"who": walls[0], "hidden": bool(walls[1])} if walls else {"who": 0, "hidden": False},
         "wall_blocked": [r[0] for r in q("SELECT user FROM wall_blocked WHERE owner=?", uid)],
@@ -1762,7 +1736,7 @@ APP_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Libre</title>
 <style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#161618;color:#f2f0eb;display:grid;place-items:center;min-height:100vh}
 main{max-width:340px;padding:24px}h1{font-size:22px;margin:0 0 8px}p{color:#8d8b91;margin:0}</style></head>
-<body><main><h1>Libre</h1><p>Этот бот обслуживает профили в приложении Libre: баннеры, просмотры и стены. Писать ему ничего не нужно.</p></main></body></html>"""
+<body><main><h1>Libre</h1><p>Этот бот обслуживает профили в приложении Libre: баннеры и стены. Писать ему ничего не нужно.</p></main></body></html>"""
 
 
 PRIVACY_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -1771,12 +1745,10 @@ PRIVACY_PAGE = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 main{max-width:640px;margin:0 auto;padding:32px 20px}h1{font-size:24px}h2{font-size:18px;margin-top:28px}
 p,li{color:#c9c7cc}code{background:#222225;padding:1px 6px;border-radius:6px}</style></head><body><main>
 <h1>Политика конфиденциальности Libre Cloud</h1>
-<p>Libre Cloud — небольшой сервер, через который пользователи приложения Libre видят баннеры, стены, дату появления в Libre и число просмотров профилей друг друга.</p>
+<p>Libre Cloud — небольшой сервер, через который пользователи приложения Libre видят баннеры, плейлисты и стены друг друга.</p>
 <h2>Что хранится</h2>
 <ul>
 <li>ваш числовой ID в Telegram;</li>
-<li>дата, когда вы впервые вошли в Libre Cloud;</li>
-<li>число просмотров вашего профиля (только число);</li>
 <li>баннер профиля, если вы его установили;</li>
 <li>записи и комментарии на стенах, которые вы сами написали (с вашим именем на момент записи), фото к ним и лайки;</li>
 <li>настройки вашей стены: кто может писать и кому вы это запретили;</li>
@@ -1789,7 +1761,6 @@ p,li{color:#c9c7cc}code{background:#222225;padding:1px 6px;border-radius:6px}</s
 <h2>Что не хранится и не передаётся</h2>
 <ul>
 <li>переписка, контакты, номер телефона и юзернейм;</li>
-<li>список тех, кто смотрел ваш профиль: для подсчёта хранится только необратимый хеш, и только двое суток;</li>
 <li>журналы запросов и IP-адреса — они отключены.</li>
 <li>какую музыку вы слушаете. Запросы клипов, текстов и курсов валют идут без входа, а в кэше лежит только сам клип или текст, без связи с человеком.</li>
 </ul>
@@ -1816,6 +1787,102 @@ async def update_info(request):
     except (OSError, ValueError):
         info = {}
     return web.json_response(info, headers={"Cache-Control": "no-store"})
+
+
+db.execute("CREATE TABLE IF NOT EXISTS community_music (uid INTEGER PRIMARY KEY, bits TEXT NOT NULL)")
+
+@need_user
+async def community_music(request):
+    uid = request["uid"]
+    if request.method == "PUT":
+        if request.content_length is None or request.content_length > 128:
+            return web.json_response({"error":"size"}, status=413)
+        if limited(("music_publish", uid), 12):
+            return web.json_response({"error":"rate"}, status=429)
+        try:
+            data = await request.json()
+        except (ValueError, UnicodeError):
+            data = None
+        if (not isinstance(data, dict) or set(data) != {"bits"} or
+                not isinstance(data["bits"], str) or not re.fullmatch("[01]{4}", data["bits"])):
+            return web.json_response({"error":"format"}, status=400)
+        db.execute("INSERT OR REPLACE INTO community_music(uid,bits) VALUES (?,?)", (uid,data["bits"]))
+    elif request.method == "DELETE":
+        db.execute("DELETE FROM community_music WHERE uid=?", (uid,))
+    items = [r[0] for r in db.execute("SELECT DISTINCT bits FROM community_music ORDER BY bits LIMIT 16")]
+    mine = db.execute("SELECT 1 FROM community_music WHERE uid=?", (uid,)).fetchone()
+    return web.json_response({"items":items,"mine":bool(mine)},headers={"Cache-Control":"no-store"})
+
+
+db.execute("CREATE TABLE IF NOT EXISTS community_scripts(uid INTEGER PRIMARY KEY, src TEXT NOT NULL, updated INTEGER NOT NULL)")
+
+
+def js_plugin_ok(src):
+    import unicodedata
+    if not isinstance(src,str) or not src.startswith("// ") or len(src)>16384:
+        return False
+    if any(unicodedata.category(c)=="Cs" for c in src) or len(src.encode("utf-16-le"))>32768:
+        return False
+    head,_,body=src.partition("\n")
+    try:
+        manifest=json.loads(head[3:])
+    except (ValueError,RecursionError):
+        return False
+    if not isinstance(manifest,dict) or set(manifest)-{"api","name","draft","options"}:
+        return False
+    def valid_label(s):
+        return isinstance(s,str) and s.strip() and not any(unicodedata.category(c) in ("Cc","Cf","Cs") for c in s) and len(s.encode("utf-16-le"))<=96
+    options=manifest.get("options",[])
+    return bool(type(manifest.get("api")) is int and manifest["api"]==1 and valid_label(manifest.get("name"))
+                and isinstance(manifest.get("draft",False),bool) and isinstance(options,list)
+                and len(options)<=8 and all(valid_label(x) for x in options) and body.strip())
+
+
+def script_ok(src):
+    if not isinstance(src, str) or len(src)>2048 or not src:
+        return False
+    import unicodedata
+    if any(c != "\n" and unicodedata.category(c) in ("Cc","Cf","Cs") for c in src):
+        return False
+    units=lambda line: len(line.encode("utf-16-le"))//2
+    if units(src)>2048:
+        return False
+    lines=src.split("\n")
+    if not 3<=len(lines)<=32 or lines[0]!="libre 1" or not lines[1].startswith("name ") or not lines[1][5:].strip() or units(lines[1])>45:
+        return False
+    n=0
+    for line in lines[2:]:
+        line=line.strip()
+        if not line or re.fullmatch(r"color #[0-9a-fA-F]{6}",line):
+            continue
+        if units(line)>128 or not re.fullmatch(r"clock|text .+|bar [1-9][0-9]{0,4}|button (?:set|add|mul|div) -?[0-9]{1,5} .+",line):
+            return False
+        if line.startswith("button div ") and int(line.split(" ")[2])==0:
+            return False
+        n+=1
+    return 1<=n<=16
+
+
+@need_user
+async def community_scripts(request):
+    uid=request["uid"]
+    if request.method=="PUT":
+        if request.content_length is None or request.content_length>110000:
+            return web.json_response({"error":"size"},status=413)
+        if limited(("script",uid),6):
+            return web.json_response({"error":"rate"},status=429)
+        try:
+            data=await request.json()
+        except (ValueError,UnicodeError,RecursionError):
+            data=None
+        if not isinstance(data,dict) or set(data)!={"source"} or not (script_ok(data["source"]) or js_plugin_ok(data["source"])):
+            return web.json_response({"error":"format"},status=400)
+        db.execute("INSERT OR REPLACE INTO community_scripts VALUES(?,?,?)",(uid,data["source"],now()))
+    elif request.method=="DELETE":
+        db.execute("DELETE FROM community_scripts WHERE uid=?",(uid,))
+    items=[row[0] for row in db.execute("SELECT src FROM community_scripts ORDER BY updated DESC LIMIT 50")]
+    mine=db.execute("SELECT 1 FROM community_scripts WHERE uid=?",(uid,)).fetchone()
+    return web.json_response({"items":items,"mine":bool(mine)},headers={"Cache-Control":"no-store"})
 
 
 async def health(request):
@@ -2089,7 +2156,6 @@ def main():
     app = web.Application(client_max_size=MAX_BANNER + 1024 * 1024)
     app.router.add_post("/v1/auth", auth)
     app.router.add_get("/v1/profile/{id}", get_profile)
-    app.router.add_post("/v1/view/{id}", view)
     app.router.add_put("/v1/banner", put_banner)
     app.router.add_delete("/v1/banner", delete_banner)
     app.router.add_delete("/v1/me", delete_me)
@@ -2143,6 +2209,9 @@ def main():
     app.router.add_get("/v1/together/{host}/{sid}", together_room)
     app.router.add_get("/app", app_page)
     app.router.add_get("/privacy", privacy_page)
+    for method in ("GET", "PUT", "DELETE"):
+        app.router.add_route(method, "/v1/community/music", community_music)
+        app.router.add_route(method, "/v1/community/scripts", community_scripts)
     app.router.add_get("/health", health)
     app.router.add_get("/v1/update", update_info)
     app.router.add_get("/v1/clip", get_clip)
