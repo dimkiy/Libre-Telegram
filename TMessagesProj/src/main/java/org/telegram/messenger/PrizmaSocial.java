@@ -59,7 +59,16 @@ public final class PrizmaSocial {
         return userId == CREATOR_ID;
     }
 
-    private static final long[] TEAM = {5229866647L, 5898279328L};
+    public static final long DESKTOP_DEVELOPER_ID = 1612221355L;
+    private static final long[] TEAM = {5229866647L, 5898279328L, DESKTOP_DEVELOPER_ID};
+
+    public static String teamTitle(long id) {
+        return id == DESKTOP_DEVELOPER_ID ? "Разработчик Libre" : "Команда Libre";
+    }
+
+    public static String teamDescription(long id) {
+        return id == DESKTOP_DEVELOPER_ID ? "Разрабатывал Libre для компьютеров" : "Помогал создавать Libre";
+    }
 
     public static boolean isTeam(long userId) {
         for (long id : TEAM) if (id == userId) return true;
@@ -280,8 +289,8 @@ public final class PrizmaSocial {
             a.earned = true;
             out.add(a);
         } else if (isTeam(userId)) {
-            a = new Achievement("team", "Команда Libre", R.drawable.msg_groups, SAGE);
-            a.desc = "Помогал создавать Libre";
+            a = new Achievement("team", teamTitle(userId), R.drawable.msg_groups, SAGE);
+            a.desc = teamDescription(userId);
             a.earned = true;
             out.add(a);
         }

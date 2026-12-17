@@ -459,6 +459,29 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
     private Drawable backgroundDarkDrawable;
     private FrameLayout numbersTitleContainer;
     private TextView subtitleView;
+    private android.widget.ImageButton shuffleDigits;
+    private final java.security.SecureRandom digitRandom = new java.security.SecureRandom();
+
+    private void arrangeDigits(boolean shuffle) {
+        ArrayList<Integer> digits = new ArrayList<>(10);
+        for (int i=0;i<10;i++) digits.add(i);
+        if (shuffle) {
+            boolean changed;
+            do {
+                Collections.shuffle(digits, digitRandom);
+                changed=false;
+                for(int i=0;i<10;i++) if(!digits.get(i).equals(numberFrameLayouts.get(i).getTag())) changed=true;
+            } while(!changed);
+        }
+        for(int i=0;i<10;i++){
+            PasscodeButton key=(PasscodeButton)numberFrameLayouts.get(i);
+            int value=digits.get(i);
+            key.setTag(value);
+            key.setNum(value);
+            key.setContentDescription(String.valueOf(value));
+        }
+    }
+
     private FrameLayout numbersContainer;
     public FrameLayout numbersFrameLayout;
     private ArrayList<TextView> numberTextViews;
@@ -804,7 +827,18 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
         subtitleView.setText(subtitle);
         numbersTitleContainer.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 23, 0, 0));
 
-        numberFrameLayouts = new ArrayList<>(10);
+        shuffleDigits = new android.widget.ImageButton(context);
+        shuffleDigits.setImageResource(R.drawable.filled_poll_shuffle_24);
+        shuffleDigits.setColorFilter(0xffffffff);
+        shuffleDigits.setContentDescription("Перемешать цифры");
+        shuffleDigits.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24),0x44000000,0x44ffffff));
+        shuffleDigits.setOnClickListener(v -> {
+            if(!pinShown || dismissing || SharedConfig.passcodeType!=SharedConfig.PASSCODE_TYPE_PIN)return;
+            arrangeDigits(true);
+            v.announceForAccessibility("Цифры перемешаны");
+        });
+        backgroundFrameLayout.addView(shuffleDigits,LayoutHelper.createFrame(48,48,Gravity.TOP | Gravity.END,12,12,12,0));
+        numberFrameLayouts = new ArrayList<>(12);
         for (int a = 0; a < 12; a++) {
             PasscodeButton frameLayout = new PasscodeButton(context);
             ScaleStateListAnimator.apply(frameLayout, .15f, 1.5f);
@@ -1527,6 +1561,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
             ((MotionBackgroundDrawable) backgroundDrawable).setParentView(backgroundFrameLayout);
         }
 
+        arrangeDigits(false);
         passcodeTextView.setText(isAppLock() ? LocaleController.getString(R.string.AppLocked) : title);
 
         if (SharedConfig.passcodeType == SharedConfig.PASSCODE_TYPE_PIN) {
@@ -1728,6 +1763,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
 
         int sizeBetweenNumbersX = dp(BUTTON_X_MARGIN);
         int sizeBetweenNumbersY = dp(BUTTON_Y_MARGIN);
+        shuffleDigits.setVisibility(isAppLock() && SharedConfig.passcodeType==SharedConfig.PASSCODE_TYPE_PIN && pinShown ? VISIBLE : GONE);
+        ((LayoutParams)shuffleDigits.getLayoutParams()).topMargin=AndroidUtilities.statusBarHeight+dp(8);
         int buttonSize = dp(BUTTON_SIZE);
 
         final boolean landscape = !AndroidUtilities.isTablet() && getContext().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;

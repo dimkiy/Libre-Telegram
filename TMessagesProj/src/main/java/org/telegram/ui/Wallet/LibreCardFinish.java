@@ -71,7 +71,7 @@ public final class LibreCardFinish extends View implements SharedPreferences.OnS
     private final SharedPreferences prefs;
     private final String key;
     private int style;
-    private Shader shader;
+    private Shader shader, light;
     private static final String[] names = {"Telegram", "Графит и золото", "Малахит", "Северное сияние"};
     private static final int[][] colors = {
         {}, {0x99121110,0xaa332c21,0xccad7100}, {0xaa004438,0x99129665,0xaa075263},
@@ -94,11 +94,16 @@ public final class LibreCardFinish extends View implements SharedPreferences.OnS
         prefs = c.getSharedPreferences("libre_card",0);
         key = "finish_" + uid;
         style = prefs.getInt(key,0);
+        if(style<0 || style>=colors.length)style=0;
     }
 
     protected void onSizeChanged(int w,int h,int oldW,int oldH) { update(); }
 
     private void update() {
+        if (style > 0 && getWidth()>0)
+            light=new RadialGradient(getWidth()*.82f,getHeight()*.12f,getWidth()*.64f,
+                new int[]{0x66ffffff,style==1?0x48ffc378:style==2?0x565fffdc:0x619fafff,0x00ffffff},
+                new float[]{0,.38f,1},Shader.TileMode.CLAMP);
         if (style > 0 && getWidth()>0)
             paint.setShader(shader = new LinearGradient(0,0,getWidth(),getHeight(),colors[style],null,Shader.TileMode.CLAMP));
         invalidate();
@@ -109,22 +114,13 @@ public final class LibreCardFinish extends View implements SharedPreferences.OnS
         float w=getWidth(), h=getHeight();
         paint.setStyle(Paint.Style.FILL);
         c.drawRoundRect(0,0,w,h,h*.08f,h*.08f,paint);
+        paint.setShader(light);
+        c.drawRoundRect(0,0,w,h,h*.08f,h*.08f,paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(w*.002f);
-        paint.setColor(style==1 ? 0x99ffda68 : 0x66ffffff);
-        for (int i=0;i<13;i++) {
-            float t=i/12f;
-            if (style==1) {
-                float x=w*(.58f+t*.3f);
-                c.drawLine(x,h*.12f,x-w*.13f,h*.52f,paint);
-            } else if (style==2) {
-                c.drawCircle(w*.74f,h*.36f,h*(.06f+t*.28f),paint);
-            } else {
-                float y=h*(.16f+t*.23f);
-                c.drawArc(w*.46f,y,w*.93f,y+h*.32f,15,150,false,paint);
-            }
-        }
+        paint.setStrokeWidth(w*.0025f);
+        paint.setColor(0x42ffffff);
+        c.drawRoundRect(1,1,w-1,h-1,h*.08f,h*.08f,paint);
         paint.setColor(Color.WHITE);
         paint.setShader(shader);
     }

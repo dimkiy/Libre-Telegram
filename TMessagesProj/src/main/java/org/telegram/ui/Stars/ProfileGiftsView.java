@@ -680,9 +680,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         canvas.scale(r, r);
         if (bubbleShader == null) {
-            bubbleShader = new android.graphics.RadialGradient(-0.18f, -0.22f, 1.25f,
-                    new int[]{0x0affffff, 0x10ffffff, 0x38ffffff, 0x70ffffff},
-                    new float[]{0f, 0.62f, 0.86f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+            bubbleShader = new android.graphics.RadialGradient(0f,0f,1f,
+                    new int[]{0x08ffffff,0x14ffffff,0x27092949,0x53bbecff,0xafffffff},
+                    new float[]{0f,.58f,.8f,.94f,1f}, android.graphics.Shader.TileMode.CLAMP);
             bubbleFill.setShader(bubbleShader);
         }
         bubbleTint.setColor(g.color);
@@ -692,19 +692,22 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         canvas.drawCircle(0, 0, 1f, bubbleFill);
         bubbleRim.setStyle(Paint.Style.STROKE);
         bubbleRim.setStrokeWidth(dpf2(1.1f) / r);
-        bubbleRim.setColor(0xffffffff);
-        bubbleRim.setAlpha((int) (0x73 * alpha));
+        if(bubbleRim.getShader()==null)bubbleRim.setShader(new android.graphics.LinearGradient(-.6f,-.8f,.6f,.8f,
+            new int[]{0xffffffff,0x42ffffff,0x65b5caff,0xf5ffffff},null,Shader.TileMode.CLAMP));
+        bubbleRim.setAlpha((int) (242 * alpha));
         canvas.drawCircle(0, 0, 1f - dpf2(0.6f) / r, bubbleRim);
         bubbleShine.setStyle(Paint.Style.STROKE);
         bubbleShine.setStrokeCap(Paint.Cap.ROUND);
         bubbleShine.setStrokeWidth(Math.max(dpf2(2f) / r, 0.07f));
         bubbleShine.setColor(0xffffffff);
         bubbleShine.setAlpha((int) (0xb0 * alpha));
-        bubbleRect.set(-0.72f, -0.72f, 0.72f, 0.72f);
-        canvas.drawArc(bubbleRect, 200f, 50f, false, bubbleShine);
+        bubbleRect.set(-.87f,-.87f,.87f,.87f);
+        canvas.drawArc(bubbleRect, 211f, 39f, false, bubbleShine);
+        bubbleShine.setStrokeWidth(.042f);
+        canvas.drawArc(bubbleRect,258f,7f,false,bubbleShine);
         bubbleShine.setAlpha((int) (0x60 * alpha));
         bubbleShine.setStrokeWidth(Math.max(dpf2(1.4f) / r, 0.05f));
-        canvas.drawArc(bubbleRect, 30f, 22f, false, bubbleShine);
+        canvas.drawArc(bubbleRect, 24f, 54f, false, bubbleShine);
         canvas.restore();
         g.bounds.set(g.bx - r, g.by - r, g.bx + r, g.by + r);
     }
