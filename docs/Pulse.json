@@ -1,0 +1,63 @@
+{
+  "api": 2,
+  "name": "Pulse · Libre 2.0",
+  "tab": {
+    "title": "Pulse",
+    "icon": "MUSIC"
+  },
+  "screen": [
+    {
+      "type": "title",
+      "text": "Мой день"
+    },
+    {
+      "type": "track",
+      "title": "Сейчас играет"
+    },
+    {
+      "type": "seek"
+    },
+    {
+      "type": "controls"
+    },
+    {
+      "type": "stats",
+      "title": "Музыка за всё время"
+    },
+    {
+      "type": "events",
+      "title": "Активность с момента установки"
+    },
+    {
+      "type": "player"
+    },
+    {
+      "type": "feed"
+    }
+  ],
+  "animation": {
+    "duration": 360,
+    "scale": [
+      0.94,
+      1.02,
+      1
+    ],
+    "y": [
+      18,
+      -2,
+      0
+    ]
+  },
+  "chat": {
+    "incoming": "#8193D2",
+    "outgoing": "#478CEC",
+    "radius": 19,
+    "noTail": true
+  },
+  "layout": "musicFirst",
+  "player": {
+    "accent": "#31CFAE",
+    "cover": 0.88
+  },
+  "profile": "#788BFF"
+}
