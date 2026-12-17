@@ -172,7 +172,9 @@ public class PrizmaProfileCard extends LinearLayout {
             addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, EDGE, i == 0 ? 0 : 8, EDGE, 0));
         }
 
-        if (!ach.isEmpty() || self) {
+        LibreRules arrangement=LibreRules.get(LibreRules.LAYOUT);
+        int beforeAchievements=getChildCount();
+        if ((arrangement==null || !"compact".equals(arrangement.layout)) && (!ach.isEmpty() || self)) {
             addView(sectionLabel(ach.isEmpty() ? "Достижения" : "Достижения · " + ach.size()),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, EDGE, 16, EDGE, 4));
             if (ach.isEmpty()) {
@@ -202,6 +204,13 @@ public class PrizmaProfileCard extends LinearLayout {
         if (remote != null && remote.playlistName != null) {
             addView(sectionLabel("Плейлист"), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, EDGE, 14, EDGE, 8));
             addView(playlistRow(remote), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, EDGE, 0, EDGE, 0));
+            if(arrangement!=null && "musicFirst".equals(arrangement.layout)){
+                for(int i=0;i<2;i++){
+                    View part=getChildAt(getChildCount()-2+i);
+                    removeView(part);
+                    addView(part,beforeAchievements+i);
+                }
+            }
         }
 
         PrizmaWall.Wall wall = PrizmaCloud.enabled() ? PrizmaWall.get(account, userId) : null;
@@ -312,13 +321,13 @@ public class PrizmaProfileCard extends LinearLayout {
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(VERTICAL);
         TextView t = new TextView(ctx);
-        t.setText(creator ? "Создатель Libre" : "Команда Libre");
+        t.setText(creator ? "Создатель Libre" : PrizmaSocial.teamTitle(userId));
         t.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         t.setTypeface(AndroidUtilities.bold());
         texts.addView(t);
         TextView d = new TextView(ctx);
-        d.setText(creator ? "Этот человек сделал Libre. Такой значок только один" : "Помогал создавать Libre");
+        d.setText(creator ? "Этот человек сделал Libre. Такой значок только один" : PrizmaSocial.teamDescription(userId));
         d.setTextColor(color(Theme.key_windowBackgroundWhiteGrayText));
         d.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         texts.addView(d, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));

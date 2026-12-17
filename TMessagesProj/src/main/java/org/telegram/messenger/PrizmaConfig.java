@@ -160,9 +160,7 @@ public class PrizmaConfig {
         done(edit().putBoolean("anti_delete", v));
     }
 
-    public static boolean iridescentProfile() {
-        return getBool("iridescent_profile", false);
-    }
+    public static boolean iridescentProfile() { return false; }
 
     public static void setIridescentProfile(boolean v) {
         done(edit().putBoolean("iridescent_profile", v));
@@ -261,7 +259,7 @@ public class PrizmaConfig {
     }
 
     public static boolean showAnonNumber() {
-        return getBool("show_anon_number", true);
+        return false;
     }
 
     public static void setShowAnonNumber(boolean v) {
@@ -695,17 +693,13 @@ public class PrizmaConfig {
         done(edit().putBoolean("tap_translate", v));
     }
 
-    public static boolean iridescentName() {
-        return getBool("iridescent_name", false);
-    }
+    public static boolean iridescentName() { return false; }
 
     public static void setIridescentName(boolean v) {
         done(edit().putBoolean("iridescent_name", v));
     }
 
-    public static boolean liveWallpaper() {
-        return getBool("live_wallpaper", false);
-    }
+    public static boolean liveWallpaper() { return false; }
 
     public static void setLiveWallpaper(boolean v) {
         done(edit().putBoolean("live_wallpaper", v));
@@ -815,25 +809,19 @@ public class PrizmaConfig {
         done(edit().putBoolean("ad_block", v));
     }
 
-    public static boolean round60() {
-        return getBool("round_60", false);
-    }
+    public static boolean round60() { return true; }
 
     public static void setRound60(boolean v) {
         done(edit().putBoolean("round_60", v));
     }
 
-    public static boolean roundZoomSlider() {
-        return getBool("round_zoom_slider", true);
-    }
+    public static boolean roundZoomSlider() { return true; }
 
     public static void setRoundZoomSlider(boolean v) {
         done(edit().putBoolean("round_zoom_slider", v));
     }
 
-    public static boolean roundHd() {
-        return getBool("round_hd", true);
-    }
+    public static boolean roundHd() { return true; }
 
     public static void setRoundHd(boolean v) {
         done(edit().putBoolean("round_hd", v));
@@ -847,34 +835,31 @@ public class PrizmaConfig {
         done(edit().putBoolean("stereo_voice", v));
     }
 
-    public static boolean muteSystemOnRecord() {
-        return getBool("mute_system_record", false);
-    }
+    public static boolean muteSystemOnRecord() { return false; }
 
     public static void setMuteSystemOnRecord(boolean v) {
         done(edit().putBoolean("mute_system_record", v));
     }
 
     public static boolean noTail() {
-        return getBool("no_tail", false);
+        LibreRules r=LibreRules.get(LibreRules.CHAT);
+        return r!=null?r.noTail:getBool("no_tail", false);
     }
 
     public static void setNoTail(boolean v) {
         done(edit().putBoolean("no_tail", v));
     }
 
-    public static boolean searchWidgets() {
-        return getBool("search_widgets", true);
-    }
+    public static boolean searchWidgets() { return false; }
 
     public static void setSearchWidgets(boolean v) {
         done(edit().putBoolean("search_widgets", v));
     }
 
-    public static int interfacePalette() { return Math.max(0,Math.min(4,getInt("interface_palette",1))); }
+    public static int interfacePalette() { return 0; }
     public static void setInterfacePalette(int i) { done(edit().putInt("interface_palette",i)); }
 
-    public static boolean widgetNetwork() { return getBool("widget_network", false); }
+    public static boolean widgetNetwork() { return false; }
     public static void setWidgetNetwork(boolean v) { done(edit().putBoolean("widget_network", v)); }
     public static boolean widgetPinned() { return getBool("widget_pinned", false); }
     public static void setWidgetPinned(boolean v) { done(edit().putBoolean("widget_pinned", v)); }
@@ -939,9 +924,7 @@ public class PrizmaConfig {
         done(edit().putBoolean("ai_enabled", v));
     }
 
-    public static boolean feedTab() {
-        return getBool("feed_tab", true);
-    }
+    public static boolean feedTab() { return true; }
 
     public static void setFeedTab(boolean v) {
         done(edit().putBoolean("feed_tab", v));

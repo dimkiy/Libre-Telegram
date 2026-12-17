@@ -6,10 +6,28 @@ import org.json.*;
 
 /** Only native, validated, bounded declarations enter drawing and ranking paths. */
 public final class LibreRules {
-    public static final String[] KEYS={"theme","motion","widget","player","menu","profile","feed","draft"};
-    public static final String[] NAMES={"Цвета и нижняя панель","Анимации Libre","Виджет над чатами","Оформление плеера","Кнопка в меню чатов","Оформление профиля","Сортировка «Для вас»","Обработка черновика по запросу"};
-    public static final int THEME=0,MOTION=1,WIDGET=2,PLAYER=3,MENU=4,PROFILE=5,FEED=6,DRAFT=7;
-    public final boolean[] requested=new boolean[8];
+    public static final String[] KEYS={"theme","motion","widget","player","menu","profile","feed","draft","screen","tab","chat","animation","layout","stats","playback","events","navigate"};
+    public static final String[] NAMES={"Цвета и нижняя панель","Анимации Libre","Виджет над чатами","Оформление плеера","Кнопка в меню чатов","Оформление профиля","Сортировка «Для вас»","Обработка черновика по запросу","Собственный экран","Ярлык в нижней панели","Цвет и форма сообщений","Анимация экрана","Компоновка профиля Libre","Итоги музыки на экране","Текущий трек и управление музыкой","Считать открытия чатов и ленты","Кнопки перехода по Libre"};
+    public static final int THEME=0,MOTION=1,WIDGET=2,PLAYER=3,MENU=4,PROFILE=5,FEED=6,DRAFT=7,
+        SCREEN=8,TAB=9,CHAT=10,ANIMATION=11,LAYOUT=12,STATS=13,PLAYBACK=14,EVENTS=15,NAVIGATE=16;
+    public JSONArray blocks;
+    public String tab,icon,layout;
+    public int incoming,outgoing,radius,duration;
+    public boolean noTail;
+    public float[] scales,offsets;
+    private static float[] frames(JSONObject o,String k,float lo,float hi,float end)throws JSONException{
+        JSONArray a=o.getJSONArray(k);
+        if(a.length()<2||a.length()>12)throw new JSONException(k);
+        float[] values=new float[a.length()];
+        for(int i=0;i<values.length;i++){
+            double v=a.getDouble(i);
+            if(!(v>=lo&&v<=hi))throw new JSONException(k);
+            values[i]=(float)v;
+        }
+        if(values[values.length-1]!=end)throw new JSONException("Последнее значение "+k+" должно быть "+end);
+        return values;
+    }
+    public final boolean[] requested=new boolean[KEYS.length];
     public int accent,player,profile;
     public float round=.40f, press=.955f, travel=1f, cover=1f;
     public String widget="",menu="";
@@ -46,7 +64,48 @@ public final class LibreRules {
         if(lines.length<2||!lines[1].startsWith("// libre "))return;
         if(lines[1].length()>2048)throw new JSONException("Длинное описание разрешений");
         JSONObject o=new JSONObject(lines[1].substring(9));
-        fields(o,"theme motion widget player menu profile feed");
+        fields(o,"theme motion widget player menu profile feed screen tab chat animation layout");
+        if(o.has("screen")){
+            requested[SCREEN]=true;
+            blocks=o.getJSONArray("screen");
+            if(blocks.length()<1||blocks.length()>16)throw new JSONException("От 1 до 16 блоков");
+            for(int i=0;i<blocks.length();i++){
+                JSONObject block=blocks.getJSONObject(i);
+                fields(block,"type title text");
+                String type=block.getString("type");
+                if(!type.matches("title|text|stats|events|track|controls|seek|tool|feed|settings|player"))throw new JSONException("Неизвестный блок "+type);
+                if(block.has("title"))label(block,"title");
+                if(block.optString("text").length()>320)throw new JSONException("Слишком длинный текст");
+                if(type.equals("stats"))requested[STATS]=true;
+                if(type.equals("events"))requested[EVENTS]=true;
+                if(type.matches("settings|feed|player"))requested[NAVIGATE]=true;
+                if(type.matches("track|controls|seek"))requested[PLAYBACK]=true;
+            }
+        }
+        if(o.has("tab")){
+            JSONObject t=o.getJSONObject("tab");fields(t,"title icon");
+            tab=label(t,"title");icon=t.optString("icon","MUSIC");
+            if(tab.length()>12||!icon.matches("MUSIC|COLORS|GIFT|POLL|GALLERY|CHECKLIST"))throw new JSONException("Проверь название и значок вкладки");
+            requested[TAB]=true;
+        }
+        if(o.has("chat")){
+            JSONObject c=o.getJSONObject("chat");fields(c,"incoming outgoing radius noTail");
+            incoming=color(c,"incoming");outgoing=color(c,"outgoing");
+            radius=(int)number(c,"radius",17,4,20);noTail=c.optBoolean("noTail",true);
+            requested[CHAT]=true;
+        }
+        if(o.has("layout")){
+            layout=label(o,"layout");
+            if(!layout.matches("musicFirst|compact|classic"))throw new JSONException("Неизвестный макет");
+            requested[LAYOUT]=true;
+        }
+        if(o.has("animation")){
+            JSONObject m=o.getJSONObject("animation");fields(m,"scale y duration");
+            scales=frames(m,"scale",.75f,1.1f,1);
+            offsets=frames(m,"y",-48,48,0);
+            duration=(int)number(m,"duration",320,100,800);
+            requested[ANIMATION]=true;
+        }
         for(int i=0;i<DRAFT;i++)requested[i]=o.has(KEYS[i]);
         if(requested[THEME]){
             JSONObject t=o.getJSONObject("theme");fields(t,"accent round");
@@ -56,7 +115,7 @@ public final class LibreRules {
             JSONObject m=o.getJSONObject("motion");fields(m,"press travel");
             press=number(m,"press",press,.90f,1f);travel=number(m,"travel",travel,0,2);
         }
-        if(requested[WIDGET])widget=label(o,"widget");
+        requested[WIDGET]=false; // Legacy manifest field, no longer exposed.
         if(requested[MENU])menu=label(o,"menu");
         if(requested[PLAYER]){
             JSONObject p=o.getJSONObject("player");fields(p,"accent cover");
@@ -118,7 +177,7 @@ public final class LibreRules {
     private static final class Snapshot{
         final int account;
         final long uid;
-        final LibreRules[] rules=new LibreRules[8];
+        final LibreRules[] rules=new LibreRules[KEYS.length];
         final ArrayList<LibreRules> list=new ArrayList<>();
         Snapshot(int a,long u){account=a;uid=u;}
     }
@@ -135,8 +194,8 @@ public final class LibreRules {
                 try{
                     LibreRules r=new LibrePlugin(p.getString(id,"")).rules;
                     r.id=id;
-                    for(int i=0;i<DRAFT;i++)if(r.requested[i]&&allowed(p,id,i))s.rules[i]=r;
-                    if(allowed(p,id,MENU)||allowed(p,id,WIDGET))s.list.add(r);
+                    for(int i=0;i<KEYS.length;i++)if(r.requested[i]&&allowed(p,id,i))s.rules[i]=r;
+                    if(allowed(p,id,MENU)||allowed(p,id,EVENTS))s.list.add(r);
                 }catch(Exception | StackOverflowError ignored){}
             }
         }
@@ -149,6 +208,18 @@ public final class LibreRules {
         p.edit().putString("active_order",android.text.TextUtils.join(",",ids)).apply();
         refresh(account);
     }
+    public static void count(int account,boolean chat){
+        if(get(EVENTS)==null)return;
+        SharedPreferences p=LibrePlugin.prefs(account);
+        for(LibreRules r:list(account,EVENTS)){
+            String k=r.id+(chat?"_chats":"_feed");
+            p.edit().putLong(k,p.getLong(k,0)+1).apply();
+        }
+    }
+    public static int bubbleRadius(){
+        LibreRules r=get(CHAT);
+        return r==null?SharedConfig.bubbleRadius:r.radius;
+    }
     public static LibreRules get(int cap){
         Snapshot s=snapshot;
         if(s.account<0 || s.account!=UserConfig.selectedAccount || s.rules[cap]==null)return null;
@@ -159,7 +230,7 @@ public final class LibreRules {
         ArrayList<LibreRules> out=new ArrayList<>();
         if(s.account==account&&s.uid==UserConfig.getInstance(account).getClientUserId()){
             SharedPreferences p=LibrePlugin.prefs(account);
-            for(LibreRules r:s.list)if(r.requested[cap]&&allowed(p,r.id,cap)&&out.size()<6)out.add(r);
+            for(LibreRules r:s.list)if(r.requested[cap]&&allowed(p,r.id,cap)&&(cap==EVENTS||out.size()<6))out.add(r);
         }
         return out;
     }

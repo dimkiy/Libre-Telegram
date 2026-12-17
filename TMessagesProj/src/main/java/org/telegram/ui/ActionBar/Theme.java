@@ -8791,6 +8791,10 @@ public class Theme {
         if (libreAccents == null) return raw;
         if (librePalette < 0 && org.telegram.messenger.ApplicationLoader.applicationContext != null)
             librePalette = org.telegram.messenger.PrizmaConfig.interfacePalette();
+        if(key==key_chat_inBubble || key==key_chat_outBubble){
+            LibreRules chat=LibreRules.get(LibreRules.CHAT);
+            if(chat!=null)return androidx.core.graphics.ColorUtils.blendARGB(raw,key==key_chat_inBubble?chat.incoming:chat.outgoing,.36f);
+        }
         LibreRules custom=LibreRules.get(LibreRules.THEME);
         if (custom==null && librePalette <= 0) return raw;
         final float mix;

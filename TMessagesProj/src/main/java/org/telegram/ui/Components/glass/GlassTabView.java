@@ -108,7 +108,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean dock;
     private int dockContrast = Color.WHITE;
     private float dockTextWidth;
-    private final android.graphics.Path dockPath = new android.graphics.Path();
+    private final Paint dockEdge=new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private void enableDock() {
         dock = true;
@@ -203,8 +203,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
             canvas.scale(s, s, tmpRectF.centerX(), tmpRectF.centerY());
             if (dock) {
-                org.telegram.ui.Components.PrizmaShape.leaf(dockPath, tmpRectF, r, r * org.telegram.ui.Components.PrizmaShape.SMALL, 0f);
-                canvas.drawPath(dockPath, paintCounterBackground);
+                org.telegram.messenger.LibreRules rule=org.telegram.messenger.LibreRules.get(org.telegram.messenger.LibreRules.THEME);
+                float radius=rule==null?r:r*2*rule.round;
+                tmpRectF.inset(dp(1),dp(2));
+                canvas.drawRoundRect(tmpRectF,radius,radius,paintCounterBackground);
+                dockEdge.setStyle(Paint.Style.STROKE);
+                dockEdge.setStrokeWidth(dp(1));
+                dockEdge.setColor(Theme.multAlpha(0x55ffffff,alpha));
+                canvas.drawRoundRect(tmpRectF,radius,radius,dockEdge);
             } else {
                 canvas.drawRoundRect(tmpRectF, r, r, paintCounterBackground);
             }

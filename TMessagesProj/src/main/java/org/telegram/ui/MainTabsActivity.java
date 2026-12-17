@@ -151,6 +151,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
+    private GlassTabView pluginTab;
+    private void syncPluginTab(){
+        if(tabsView==null || pluginTab==null)return;
+        org.telegram.messenger.LibreRules r=org.telegram.messenger.LibreRules.get(org.telegram.messenger.LibreRules.TAB);
+        if(r!=null && currentAccount==UserConfig.selectedAccount){
+            pluginTab.setText(r.tab);
+            pluginTab.setContentDescription("Плагин · "+r.tab);
+            pluginTab.setTabAnimation(GlassTabView.TabAnimation.valueOf(r.icon));
+            tabsView.setViewVisible(pluginTab,true,false);
+        }else tabsView.setViewVisible(pluginTab,false,false);
+    }
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
 
@@ -328,6 +339,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onResume() {
         super.onResume();
         blur3_updateColors();
+        syncPluginTab();
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -425,6 +437,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.addView(tabs[index]);
             tabsView.setViewVisible(view, true, false);
         }
+        pluginTab=GlassTabView.createMainTab(context,resourceProvider,GlassTabView.TabAnimation.MUSIC,R.string.Settings);
+        pluginTab.setOnClickListener(v->{
+            org.telegram.messenger.LibreRules active=org.telegram.messenger.LibreRules.get(org.telegram.messenger.LibreRules.TAB);
+            if(active!=null && currentAccount==UserConfig.selectedAccount)presentFragment(LibreExtensionsActivity.forModule(active.id));
+        });
+        tabsView.addView(pluginTab);
+        tabsView.addTabToIgnoreClick(pluginTab);
+        syncPluginTab();
         checkUi_optionalTabsVisible(false);
 
         selectTab(viewPager.getCurrentPosition(), false);

@@ -275,6 +275,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
 
     @Override
     public void onResume() {
+        org.telegram.messenger.LibreRules.count(currentAccount,false);
         super.onResume();
         pruneProtected(posts);
         if (pending != null) pruneProtected(pending);
@@ -723,6 +724,11 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
     private void reload(boolean manualRefresh) {
         generation++;
         manual = manualRefresh;
+        if (manualRefresh && FOR_YOU.equals(mode)) {
+            recommended.clear();
+            recommendedIds.clear();
+            recommendationsLoaded=false;
+        }
         posts.clear();
         pool.clear();
         albums.clear();
@@ -776,7 +782,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
             showState(false, null);
             revealList();
         });
-        if (FOR_YOU.equals(mode) && !recommendationsLoaded && recsEnabled()) loadRecommendations();
+        if (FOR_YOU.equals(mode) && (!recommendationsLoaded || recommended.isEmpty()) && recsEnabled()) loadRecommendations();
         firstWave();
     }
 
@@ -793,16 +799,18 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         }
         recommendationsLoaded = true;
         final int gen = generation;
-        final int[] left = {requests.size()};
+
         for (TLRPC.TL_channels_getChannelRecommendations r : requests) {
             getConnectionsManager().sendRequest(r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 ArrayList<TLRPC.Chat> fresh = new ArrayList<>();
+                if(gen!=generation || !FOR_YOU.equals(mode) || !recsEnabled())return;
                 if (res instanceof TLRPC.messages_Chats) {
-                    ArrayList<TLRPC.Chat> chats = ((TLRPC.messages_Chats) res).chats;
+                    ArrayList<TLRPC.Chat> chats = new ArrayList<>(((TLRPC.messages_Chats) res).chats);
+                    Collections.shuffle(chats);
                     getMessagesController().putChats(chats, false);
                     HashSet<Long> hide = PrizmaFeedKit.hidden(getUserConfig().getClientUserId());
                     for (TLRPC.Chat c : chats) {
-                        if (recommended.size() >= MAX_RECOMMENDED) break;
+                        if (recommended.size() >= MAX_RECOMMENDED || fresh.size()>=4) break;
                         if (c == null || !ChatObject.isChannelAndNotMegaGroup(c) || !ChatObject.isNotInChat(c) || hide.contains(c.id) || protectedSource(-c.id)) continue;
                         if (recommendedIds.add(c.id)) {
                             recommended.add(c);
@@ -810,7 +818,7 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
                         }
                     }
                 }
-                left[0]--;
+
                 if (gen == generation && FOR_YOU.equals(mode) && !fresh.isEmpty()) {
                     for (TLRPC.Chat c : fresh) affinity.put(c.id, 0.85f);
                     fetch(fresh, 4, gen);
@@ -1127,19 +1135,26 @@ public class PrizmaFeedActivity extends BaseFragment implements PrizmaPostCell.H
         HashMap<Long, Integer> perChannel = new HashMap<>();
         ArrayList<Long> recent = new ArrayList<>();
         for (int i = Math.max(0, posts.size() - 3); i < posts.size(); i++) recent.add(posts.get(i).get(0).getDialogId());
-        int sinceRec = 0;
+        int sinceRec = 1;
+        for(int j=recent.size()-1;j>=0;j--){
+            if(recommendedIds.contains(-recent.get(j))){sinceRec=recent.size()-1-j;break;}
+        }
         while (out.size() < max && !live.isEmpty()) {
             int pick = -1;
+            int backup = -1, choices = 0;
+            boolean discover = FOR_YOU.equals(mode) && sinceRec>=2 && !recommendedIds.isEmpty();
             for (int i = 0; i < live.size(); i++) {
                 long id = live.get(i).get(0).getDialogId();
                 Integer used = perChannel.get(id);
                 if (recent.contains(id) || used != null && used >= 3) continue;
                 boolean rec = recommendedIds.contains(-id);
-                if (rec && sinceRec < 4) continue;
-                pick = i;
-                break;
+                if (backup<0)backup=i;
+                if (rec!=discover)continue;
+                if (!discover){pick=i;break;}
+                if (java.util.concurrent.ThreadLocalRandom.current().nextInt(++choices)==0)pick=i;
+                if(choices>=4)break;
             }
-            if (pick < 0) pick = 0;
+            if (pick < 0) pick = Math.max(0,backup);
             ArrayList<MessageObject> g = live.remove(pick);
             long id = g.get(0).getDialogId();
             Integer was = perChannel.get(id);

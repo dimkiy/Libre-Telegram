@@ -33,7 +33,7 @@ import org.telegram.messenger.PrizmaMusicStatus;
 import org.telegram.messenger.PrizmaOnline;
 import org.telegram.messenger.PrizmaPresence;
 import org.telegram.messenger.PrizmaSocial;
-import org.telegram.messenger.PrizmaSounds;
+
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -73,8 +73,8 @@ public class PrizmaSettingsActivity extends BaseFragment {
     private static final String[] NAMES = {"Режим призрака", "Защита", "Оформление", "Профиль Libre", "Музыка", "Прочее"};
     private static final String[] BLURBS = {
             "Что о вас видят другие",
-            "Пароли, следы, контакты",
-            "Иконка, пузыри, шрифт, обои",
+            "Архив, контакты и очистка следов",
+            "Иконка, подарки и фон чатов",
             "Сервер, стена, клан, копия",
             "Плеер, плейлисты, эфир",
             "Реклама, перевод, обновления"
@@ -109,7 +109,6 @@ public class PrizmaSettingsActivity extends BaseFragment {
     private final ArrayList<Entry> entries = new ArrayList<>();
     private int textColor, grayColor, cardColor, accent, onAccent, dividerColor;
     private PrizmaSwitch ghostSwitch;
-    private boolean resumedOnce;
     private boolean tilesEntered;
 
     public PrizmaSettingsActivity() {
@@ -136,11 +135,15 @@ public class PrizmaSettingsActivity extends BaseFragment {
         ScrollView scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
         scroll.setClipToPadding(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(AndroidUtilities.dp(14), PrizmaGlassBar.height() + AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(120));
+        content.setPadding(AndroidUtilities.dp(14), PrizmaGlassBar.height() + AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(96));
         scroll.addView(content, new ScrollView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         frame.addView(scroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         PrizmaGlassBar bar = new PrizmaGlassBar(context, frame, section == HOME ? "Libre" : NAMES[section], this::finishFragment);
@@ -161,17 +164,6 @@ public class PrizmaSettingsActivity extends BaseFragment {
         return PrizmaGlassBar.lightStatusBar(getThemedColor(Theme.key_windowBackgroundGray));
     }
 
-    @Override
-    public void onResume() {
-        super.onResume();
-        Activity activity = getParentActivity();
-        if (resumedOnce && activity != null && content != null && section == HOME && homeBody != null) {
-            homeBody.removeAllViews();
-            buildEntries(activity);
-            fillHome(activity);
-        }
-        resumedOnce = true;
-    }
 
     private void buildHome(Context context) {
         LinearLayout search = new LinearLayout(context);
@@ -193,6 +185,12 @@ public class PrizmaSettingsActivity extends BaseFragment {
         field.setCursorWidth(1.5f);
         field.setBackground(null);
         field.setSingleLine(true);
+        field.setOnEditorActionListener((v,id,event)->{
+            if(id!=EditorInfo.IME_ACTION_SEARCH)return false;
+            AndroidUtilities.hideKeyboard(v);
+            v.clearFocus();
+            return true;
+        });
         field.setPadding(0, 0, AndroidUtilities.dp(14), 0);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.addView(field, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER_VERTICAL));
@@ -223,15 +221,27 @@ public class PrizmaSettingsActivity extends BaseFragment {
         });
     }
 
+    private void groupTitle(Context c,String title){
+        TextView t=new TextView(c);
+        t.setText(title);
+        t.setTypeface(AndroidUtilities.bold());
+        t.setTextColor(accent);
+        t.setTextSize(14);
+        t.setPadding(AndroidUtilities.dp(12),AndroidUtilities.dp(12),0,AndroidUtilities.dp(8));
+        homeBody.addView(t);
+    }
     private void fillHome(Context context) {
         if (context == null) return;
-        homeBody.addView(navigation(context, R.drawable.prizma_ic_shield, "Libre Shield", 0, () -> presentFragment(new LibreShieldActivity())));
-        homeBody.addView(navigation(context, R.drawable.msg_groups, "Сообщество", 1, () -> presentFragment(new LibreExtensionsActivity())));
+        groupTitle(context,"Приватность");
+        homeBody.addView(navigation(context, R.drawable.prizma_ic_shield, "Данные на устройстве", 0, () -> presentFragment(new LibreShieldActivity())));
         for (int i=0; i<NAMES.length; i++) {
             final int index=i;
+            if(i==LOOK)groupTitle(context,"Персонализация");
+            if(i==OTHER)groupTitle(context,"Дополнительно");
             homeBody.addView(navigation(context, ICONS[i], NAMES[i], i+2,
                     () -> presentFragment(new PrizmaSettingsActivity(index))));
         }
+        homeBody.addView(navigation(context, R.drawable.msg_groups,"Сообщество",1,()->presentFragment(new LibreExtensionsActivity())));
         tilesEntered = true;
         TextView version = new TextView(context);
         version.setText("Libre " + BuildVars.BUILD_VERSION_STRING);
@@ -310,17 +320,33 @@ public class PrizmaSettingsActivity extends BaseFragment {
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(AndroidUtilities.dp(16),AndroidUtilities.dp(8),AndroidUtilities.dp(16),AndroidUtilities.dp(8));
         item.setMinimumHeight(AndroidUtilities.dp(54));
-        item.setLayoutParams(LayoutHelper.createLinear(-1,-2,0,0,0,order==1?14:3));
-        item.setBackground(PrizmaShape.fill(cardColor,AndroidUtilities.dp(order<2?20:12)));
+        item.setLayoutParams(LayoutHelper.createLinear(-1,-2,0,0,0,5));
+        item.setBackground(PrizmaShape.fill(cardColor,AndroidUtilities.dp(19)));
         ImageView icon=new ImageView(c);
-        icon.setImageResource(iconId);
-        icon.setColorFilter(accent);
-        item.addView(icon,LayoutHelper.createLinear(23,23));
+        int[] glyphs={R.drawable.libre_pref_device,R.drawable.libre_pref_community,R.drawable.libre_pref_ghost,
+            R.drawable.libre_pref_shield,R.drawable.libre_pref_look,R.drawable.libre_pref_person,
+            R.drawable.libre_pref_music,R.drawable.libre_pref_more};
+        icon.setImageResource(glyphs[order]);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int tint=order>=2?SEEDS[order-2]:order==0?0xff487bea:0xff8555d8;
+        icon.setBackground(PrizmaShape.fill(androidx.core.graphics.ColorUtils.blendARGB(tint,0xff171536,.26f),AndroidUtilities.dp(12)));
+        int inset=AndroidUtilities.dp(7);
+        icon.setPadding(inset,inset,inset,inset);
+        icon.setColorFilter(0xffffffff);
+        item.addView(icon,LayoutHelper.createLinear(36,36));
         TextView name=new TextView(c);
         name.setText(title);
         name.setTextSize(16);
         name.setTextColor(textColor);
-        item.addView(name,LayoutHelper.createLinear(0,-2,1f,Gravity.CENTER_VERTICAL,14,0,8,0));
+        LinearLayout labels=new LinearLayout(c);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(name);
+        TextView detail=new TextView(c);
+        detail.setTextSize(13);
+        detail.setTextColor(grayColor);
+        detail.setText(order>=2?BLURBS[order-2]:order==0?"Уведомления, история и метаданные":"Каталог и разрешения плагинов");
+        labels.addView(detail);
+        item.addView(labels,LayoutHelper.createLinear(0,-2,1f,Gravity.CENTER_VERTICAL,14,0,8,0));
         TextView arrow=new TextView(c);
         arrow.setText("›");
         arrow.setTextSize(22);
@@ -500,7 +526,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
         toggle(GHOST, "Невидимое прочтение", "В личных чатах не отправлять «прочитано»", PrizmaConfig::invisibleRead, PrizmaConfig::setInvisibleRead);
         toggle(GHOST, "Невидимый просмотр сторис", "Смотреть истории, не отмечаясь в просмотрах", PrizmaConfig::stealthStories, PrizmaConfig::setStealthStories);
         toggle(GHOST, "Подтверждать звонки", "Сначала кнопка звонка, потом «Позвонить», чтобы не звонить случайно", PrizmaConfig::confirmCalls, PrizmaConfig::setConfirmCalls);
-        action(LOOK, "Оформление карты GRAM", "Цвет и узор карты в профиле и в разделе «Деньги» на этом устройстве", () ->
+        action(LOOK, "Оформление карты GRAM", "Цвет и сияние карты в профиле и в разделе «Деньги» на этом устройстве", () ->
             org.telegram.ui.Wallet.LibreCardFinish.choose(ctx, UserConfig.getInstance(acc).getClientUserId()));
         action(GHOST, "Поиск .onion", "Открыть Ahmia в Tor Browser. Поиск выполняется во внешнем браузере", () -> {
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ahmia.fi/"));
@@ -515,22 +541,9 @@ public class PrizmaSettingsActivity extends BaseFragment {
                     .setPositiveButton("Понятно", null).show();
             }
         });
-        toggle(GHOST, "Скрывать текст уведомлений", "Показывать новые сообщения без текста на этом устройстве", PrizmaConfig::privateAlerts, PrizmaConfig::setPrivateAlerts);
-        if (android.os.Build.VERSION.SDK_INT >= 33 && activity != null) {
-            toggle(GHOST, "Скрывать экран в недавних", "Не показывать снимок Libre при переключении приложений", PrizmaConfig::privateRecents, on -> {
-                PrizmaConfig.setPrivateRecents(on);
-                activity.setRecentsScreenshotEnabled(!on);
-            });
-        }
         toggle(GHOST, "Скрывать IP в звонках", "Звонки через сервер: собеседник не видит ваш IP", PrizmaConfig::hideCallIp, PrizmaConfig::setHideCallIp);
         toggle(GHOST, "Антиудаление", "Удалённые сообщения не исчезают из открытого чата", PrizmaConfig::antiDelete, PrizmaConfig::setAntiDelete);
-        toggle(GHOST, "Стирать GPS из фото", "Убирать геолокацию и метаданные из отправляемых изображений", PrizmaConfig::stripExif, PrizmaConfig::setStripExif);
         toggle(GHOST, "Анонимная пересылка", "Пересылать без подписи «переслано от»", PrizmaConfig::anonForward, PrizmaConfig::setAnonForward);
-        toggle(GHOST, "Режим стримера", "Номер, юзернейм, ID и тексты в списке чатов прячутся под пылью", PrizmaConfig::streamer, v -> {
-            PrizmaConfig.setStreamer(v);
-            NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
-        });
-        toggle(GHOST, "Чистить ссылки", "Убирать utm, fbclid, si и другие метки слежки перед отправкой", PrizmaConfig::cleanLinks, PrizmaConfig::setCleanLinks);
 
         toggle(GUARD, "Не беспокоить", "Глушить все уведомления Telegram на этом телефоне", PrizmaConfig::dnd, PrizmaConfig::setDnd);
         toggle(GUARD, "Сохранять из защищённых", "Скачивание, пересылка и копирование везде", PrizmaConfig::allowSaveRestricted, PrizmaConfig::setAllowSaveRestricted);
@@ -549,25 +562,11 @@ public class PrizmaSettingsActivity extends BaseFragment {
                 PrizmaArchiveLock.setupPin(ctx, () -> Toast.makeText(ctx, "Код на архив установлен", Toast.LENGTH_SHORT).show());
             }
         });
-        action(GUARD, "Блокировка приложения", "Пароль и отпечаток на вход, автоблокировка", () -> presentFragment(new PasscodeActivity(PasscodeActivity.TYPE_MANAGE_CODE_SETTINGS)));
         action(GUARD, "Обмен контактом", "Поднесите телефоны друг к другу: одноразовый код по NFC", () -> PrizmaNfcExchange.show(ctx));
         action(GUARD, "Стереть следы", "Поиск, недавние, буфер и кэш одной кнопкой", () -> PrizmaTraces.show(ctx, activity != null ? activity.getWindow().getDecorView() : null));
-        toggle(GUARD, "Хранить удалённые и правки", "Своя база на телефоне, переживает очистку кэша. Меню чата → «Удалённые и правки»", PrizmaConfig::keepHistory, PrizmaConfig::setKeepHistory);
-        toggle(GUARD, "Не терять чаты после бана", "Если вас выгнали, чат и его сообщения остаются для чтения", PrizmaConfig::keepBanned, PrizmaConfig::setKeepBanned);
 
         action(LOOK, "Иконка приложения", "Сменить иконку Libre", () -> PrizmaStealthSheet.showIconPicker(ctx));
-        action(LOOK, "Палитра Libre", "Чаты, панели, кнопки и сообщения · после перезапуска", () ->
-            new android.app.AlertDialog.Builder(ctx).setTitle("Палитра Libre")
-            .setSingleChoiceItems(new String[]{"Исходная тема Telegram","Север · синий","Лагуна · бирюзовый","Ирис · фиолетовый","Роза · малиновый"},
-                PrizmaConfig.interfacePalette(), (dialog, which) -> {
-                    PrizmaConfig.setInterfacePalette(which);
-                    dialog.dismiss();
-                    android.widget.Toast.makeText(ctx, "Палитра применится после перезапуска", android.widget.Toast.LENGTH_SHORT).show();
-                }).show());
-        toggle(LOOK, "Лента вместо контактов", "Вкладка с постами всех каналов. Контакты по долгому нажатию. Применится после перезапуска", PrizmaConfig::feedTab, PrizmaConfig::setFeedTab);
         toggle(LOOK, "Прятать панель при прокрутке", "Нижняя панель уезжает, пока листаете чаты вниз", PrizmaConfig::dockAutoHide, PrizmaConfig::setDockAutoHide);
-        action(LOOK, "Панель виджетов", "Закрепление, сетевые запросы и движение", () -> presentFragment(new LibreShieldActivity()));
-        toggle(LOOK, "Виджеты над чатами", "Курсы и погода над списком чатов. Применится после перезапуска", PrizmaConfig::searchWidgets, PrizmaConfig::setSearchWidgets);
         toggle(LOOK, "Чаты без звука ниже", "Заглушённые чаты опускаются под остальные", PrizmaConfig::mutedBottom, v -> {
             PrizmaConfig.setMutedBottom(v);
             MessagesController.getInstance(acc).sortDialogs(null);
@@ -589,20 +588,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
         action(LOOK, "Форма пузырей", "Скругление пузырей сообщений", () -> PrizmaStealthSheet.showBubbleShape(ctx));
         toggle(LOOK, "Стеклянные пузыри", "Полупрозрачные пузыри: сквозь них видно обои", PrizmaConfig::glassBubbles, PrizmaConfig::setGlassBubbles);
         action(LOOK, "Размер стикеров", "Уменьшить стикеры и анимированные эмодзи", () -> PrizmaStealthSheet.showStickerSize(ctx));
-        toggle(LOOK, "Переливающийся профиль", "Анимированный градиент в шапке профиля", PrizmaConfig::iridescentProfile, PrizmaConfig::setIridescentProfile);
-        toggle(LOOK, "Перелив на имени и аватаре", "Градиент на имени и обводка аватара", PrizmaConfig::iridescentName, PrizmaConfig::setIridescentName);
-        final LinearLayout palette = PrizmaStealthSheet.paletteRow(ctx);
-        palette.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(12));
-        palette.setVisibility(PrizmaConfig.liveWallpaper() ? View.VISIBLE : View.GONE);
-        toggle(LOOK, "Живые обои чата", "Переливающийся градиент на фоне переписки", PrizmaConfig::liveWallpaper, v -> {
-            PrizmaConfig.setLiveWallpaper(v);
-            palette.setVisibility(v ? View.VISIBLE : View.GONE);
-        });
-        Entry paletteEntry = new Entry();
-        paletteEntry.section = LOOK;
-        paletteEntry.title = "Палитра живых обоев";
-        paletteEntry.custom = palette;
-        entries.add(paletteEntry);
+
         action(LOOK, "Свои обои чата", "Своё изображение или видео фоном чата", () -> {
             if (activity != null) PrizmaChatWallpaper.pick(activity);
         });
@@ -631,19 +617,12 @@ public class PrizmaSettingsActivity extends BaseFragment {
         action(SOCIAL, "Мой клан", PrizmaClans.mine(acc) != null ? "Участники и приглашения" : "Создать свой клан с тегом", () -> PrizmaClanSheet.show(this, acc, UserConfig.getInstance(acc).getClientUserId(), null));
         action(SOCIAL, "Облачная копия Libre", "Настройки, темы и плейлисты вернутся на новом телефоне", () -> PrizmaBackup.show(ctx));
         action(SOCIAL, "Что сервер знает обо мне", "Всё, что хранится о вас, и выгрузка", () -> PrizmaBackup.showWhatServerKnows(ctx));
-        toggle(SOCIAL, "Показывать анонимный номер", "Номер +888 из Fragment видно в профиле в Libre. Обычный номер не показывается никогда", PrizmaConfig::showAnonNumber, on -> {
-            PrizmaConfig.setShowAnonNumber(on);
-            PrizmaPresence.syncAnonNumber(acc);
-        });
         toggle(SOCIAL, "Уведомления из MAX", "Сообщения из всех чатов MAX приходят от бота Libre в Telegram", PrizmaConfig::maxForward, on -> {
             PrizmaConfig.setMaxForward(on);
             if (on) PrizmaMaxSetup.start(ctx);
         });
         action(SOCIAL, "Сервер Libre", PrizmaCloudSetup.status(), () -> PrizmaCloudSetup.show(ctx));
 
-        long musicUser = org.telegram.messenger.UserConfig.getInstance(acc).getClientUserId();
-        toggle(MUSIC, "Собирать статистику музыки", "Хранить треки, исполнителей и время на устройстве для этого аккаунта. Отключение сохраняет прежние итоги", () -> PrizmaConfig.listeningEnabled(musicUser), enabled -> PrizmaConfig.setListeningEnabled(musicUser, enabled));
-        action(MUSIC, "Эффекты плеера", "Наборы эффектов и обмен оформлением", () -> presentFragment(new LibreCommunityActivity()));
         action(MUSIC, "Итоги прослушивания", "Время, треки и исполнители за месяц, год и всё время", () -> org.telegram.ui.Components.PrizmaListeningSheet.show(ctx, acc));
         action(MUSIC, "Моя музыка", "Плейлисты и любимые треки", () -> PrizmaPlaylistSheet.show(ctx));
         action(MUSIC, "Настройки плеера", "Цвета, клипы, тексты, эффекты под бит", () -> {
@@ -652,15 +631,8 @@ public class PrizmaSettingsActivity extends BaseFragment {
                 });
             }
         });
-        toggle(MUSIC, "Рябь на весь фон", "Волны под басс расходятся по всему экрану плеера", PrizmaConfig::playerRipple, PrizmaConfig::setPlayerRipple);
-        toggle(MUSIC, "Капли под мелодию", "Высокие ноты падают на фон плеера мелкими каплями", PrizmaConfig::playerDrops, PrizmaConfig::setPlayerDrops);
-        toggle(MUSIC, "Удар цветом", "Фон на миг расслаивается на цвета на самых сильных ударах", PrizmaConfig::playerChroma, PrizmaConfig::setPlayerChroma);
-        toggle(MUSIC, "Пульс краёв", "Края экрана плеера подсвечиваются в такт басу", PrizmaConfig::playerEdges, PrizmaConfig::setPlayerEdges);
         action(MUSIC, "Плавный переход", PrizmaConfig.fadeSeconds() == 0 ? "Выключен" : "Затухание " + PrizmaConfig.fadeSeconds() + " с в начале и конце трека", () -> choose(ctx, "Плавный переход", new String[]{"Выключен", "2 секунды", "4 секунды", "6 секунд"}, new int[]{0, 2, 4, 6}, PrizmaConfig.fadeSeconds(), PrizmaConfig::setFadeSeconds));
         action(MUSIC, "Эквалайзер", "Пресеты, свои настройки, бас и объём", () -> org.telegram.ui.Components.PrizmaEqualizerSheet.show(ctx));
-        action(MUSIC, "Звук уведомлений", "Свой звук на сообщения", () -> {
-            if (activity != null) PrizmaSounds.pick(activity);
-        });
         final PrizmaTogether together = PrizmaTogether.get();
         action(MUSIC, together.isHosting() ? "Завершить эфир" : together.isFollowing() ? "Выйти из эфира" : "Слушать вместе",
                 together.isHosting() ? "Вы ведёте эфир" : together.isFollowing() ? "Вы слушаете чужой эфир" : "Друг в Libre слышит то же, что и вы, секунда в секунду", () -> {
@@ -681,10 +653,6 @@ public class PrizmaSettingsActivity extends BaseFragment {
         action(OTHER, "Переводчик", PrizmaConfig.translateEngine() == 1 ? "Яндекс" : "Google", () -> choose(ctx, "Переводчик", new String[]{"Google", "Яндекс"}, new int[]{0, 1}, PrizmaConfig.translateEngine(), PrizmaConfig::setTranslateEngine));
         toggle(OTHER, "Блокировка рекламы в браузере", "Встроенный браузер не грузит рекламу и счётчики", PrizmaConfig::adBlock, PrizmaConfig::setAdBlock);
         toggle(OTHER, "ИИ на телефоне", "Gemini Nano: пересказ чата и улучшение черновика без интернета", PrizmaConfig::aiEnabled, PrizmaConfig::setAiEnabled);
-        toggle(OTHER, "Кружки в 60 кадров", "Плавнее, если камера телефона это умеет", PrizmaConfig::round60, PrizmaConfig::setRound60);
-        toggle(OTHER, "Шкала зума в кружках", "Под кругом: нажмите 1×, 2× или ведите пальцем по шкале", PrizmaConfig::roundZoomSlider, PrizmaConfig::setRoundZoomSlider);
-        toggle(OTHER, "Кружки в высоком качестве", "Чётче картинка и звук. Файл кружка получается больше", PrizmaConfig::roundHd, PrizmaConfig::setRoundHd);
-        toggle(OTHER, "Тишина при записи", "Глушить звуки уведомлений, пока пишете голосовое или кружок", PrizmaConfig::muteSystemOnRecord, PrizmaConfig::setMuteSystemOnRecord);
         action(OTHER, "Пропорции фото", "Для камеры в чате", () -> choose(ctx, "Пропорции фото", new String[]{"Как снято", "Квадрат 1:1", "4:3", "16:9"}, new int[]{0, 1, 2, 3}, PrizmaConfig.photoAspect(), PrizmaConfig::setPhotoAspect));
         toggle(OTHER, "Скрывать рекламу", "Без спонсорских сообщений в каналах и ботах", PrizmaConfig::hideAds, PrizmaConfig::setHideAds);
         toggle(OTHER, "Перевод по тапу", "Пункт «Перевести» всегда в меню сообщения", PrizmaConfig::tapTranslate, PrizmaConfig::setTapTranslate);

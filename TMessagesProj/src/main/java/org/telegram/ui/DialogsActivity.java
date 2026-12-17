@@ -623,10 +623,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private DialogsActivityTopBubblesFadeView topBubblesFadeView;
     private ActiveGiftAuctionsHintCell activeGiftAuctionsHintCell;
     private DialogsHintCell dialogsHintCell;
-    private org.telegram.ui.Components.PrizmaWidgetStrip prizmaWidgets;
     private boolean prizmaDockHidden;
-    private boolean prizmaWidgetsShown = true;
-    private long prizmaWidgetsForcedAt;
     private UnconfirmedAuthHintCell authHintCell;
     private Long cacheSize, deviceSize;
     private CommunityRequestsCell communityPendingRequests;
@@ -4475,25 +4472,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         invalidateGlass();
                     }
                     org.telegram.ui.Components.PrizmaParticles.push(dx, dy);
-                    if (prizmaWidgets != null && topPanelLayout != null) {
-                        boolean canUp = recyclerView.canScrollVertically(-1);
-                        int offset = recyclerView.computeVerticalScrollOffset();
-                        int first = recyclerView.getLayoutManager() instanceof LinearLayoutManager ? ((LinearLayoutManager) recyclerView.getLayoutManager()).findFirstVisibleItemPosition() : 0;
-                        boolean shown = topPanelLayout.isViewVisible(prizmaWidgets);
-                        boolean want = shown;
-                        if (!canUp || first <= 0 && offset < dp(56)) {
-                            want = true;
-                        } else if (dy > 0 && offset > dp(150)) {
-                            want = false;
-                        }
-                        long now = System.currentTimeMillis();
-                        if (org.telegram.messenger.PrizmaConfig.widgetPinned()) want = true;
-                        if (want != shown && (want || now - prizmaWidgetsForcedAt > 380 || first > 0)) {
-                            prizmaWidgetsForcedAt = now;
-                            prizmaWidgetsShown = want;
-                            topPanelLayout.setViewVisible(prizmaWidgets, want, true);
-                        }
-                    }
                     if (org.telegram.messenger.PrizmaConfig.dockAutoHide() && Math.abs(dy) > 2) {
                         boolean hide = dy > 0 && recyclerView.canScrollVertically(-1);
                         if (hide != prizmaDockHidden) {
@@ -4847,14 +4825,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 updateDialogsHint();
             });
             topPanelLayout.addView(dialogsHintCell);
-            if (folderId == 0 && communityId == 0 && !isInPreviewMode() && org.telegram.messenger.PrizmaConfig.searchWidgets()) {
-                prizmaWidgets = new org.telegram.ui.Components.PrizmaWidgetStrip(context);
-                prizmaWidgets.setPluginLauncher(id -> presentFragment(LibreExtensionsActivity.forModule(id)));
-                prizmaWidgets.setOnWallet(() -> getMessagesController().openByUserName("walt", DialogsActivity.this, 0));
-                topPanelLayout.addView(prizmaWidgets);
-                topPanelLayout.setPriority(prizmaWidgets, 10);
-                topPanelLayout.setViewVisible(prizmaWidgets, true, false);
-            }
 
 
             if (communityId != 0) {
@@ -7088,12 +7058,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
-        if (prizmaWidgets != null) {
-            prizmaWidgets.refresh();
-            if (topPanelLayout != null && org.telegram.messenger.PrizmaConfig.widgetPinned()) {
-                topPanelLayout.setViewVisible(prizmaWidgets, true, false);
-            }
-        }
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();

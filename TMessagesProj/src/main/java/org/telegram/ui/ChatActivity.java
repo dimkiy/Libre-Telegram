@@ -31511,6 +31511,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onResume() {
+        org.telegram.messenger.LibreRules.count(currentAccount,true);
         super.onResume();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();

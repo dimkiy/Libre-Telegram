@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import org.telegram.messenger.R;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -10,6 +11,7 @@ import android.widget.*;
 import org.json.*;
 import org.telegram.messenger.LibreScript;
 import org.telegram.messenger.LibrePlugin;
+import org.telegram.messenger.LibreLocal;
 import org.telegram.messenger.LibreRules;
 import org.telegram.messenger.PrizmaCloud;
 import org.telegram.messenger.UserConfig;
@@ -56,7 +58,9 @@ public final class LibreExtensionsActivity extends BaseFragment {
                         }
                     }
                     String src=bytes.toString("UTF-8");
-                    new LibrePlugin(src);
+                    src=LibreLocal.normalize(src);
+                    if(src.startsWith("libre 1"))new LibreScript(src);
+                    else new LibrePlugin(src);
                     fileResult(ticket,src,null);
                 }
             }catch(Exception | StackOverflowError e){fileResult(ticket,null,"Проверь доступ к файлу и формат Libre JS");}
@@ -115,6 +119,10 @@ public final class LibreExtensionsActivity extends BaseFragment {
         frame.setBaseColor(bg);
         frame.setBackgroundColor(bg);
         scroll=new ScrollView(c);
+        scroll.setFillViewport(true);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         body=new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -124,8 +132,12 @@ public final class LibreExtensionsActivity extends BaseFragment {
         new PrizmaGlassBar(c,frame,"Сообщество",this::back).follow(scroll);
         draft=store.getString("draft",null);
         home();
-        if(launchKey!=null && (LibreRules.allowed(plugins,launchKey,LibreRules.MENU)||LibreRules.allowed(plugins,launchKey,LibreRules.WIDGET))){
-            try{plugin(new LibrePlugin(plugins.getString(launchKey,"")),launchKey);}catch(JSONException ignored){}
+        if(launchKey!=null && (LibreRules.allowed(plugins,launchKey,LibreRules.MENU)||LibreRules.allowed(plugins,launchKey,LibreRules.TAB))){
+            try{
+                LibrePlugin m=new LibrePlugin(plugins.getString(launchKey,""));
+                if(m.rules.blocks!=null && LibreRules.allowed(plugins,launchKey,LibreRules.SCREEN))panel(m,launchKey);
+                else plugin(m,launchKey);
+            }catch(JSONException ignored){}
             launchKey=null;
         }
         return fragmentView=frame;
@@ -178,17 +190,71 @@ public final class LibreExtensionsActivity extends BaseFragment {
         if(invoked) back();
         return false;
     }
+    private void tabs(int active){
+        LinearLayout rail=new LinearLayout(ctx);
+        rail.setPadding(dp(4),dp(4),dp(4),dp(4));
+        GradientDrawable base=new GradientDrawable();
+        base.setCornerRadius(dp(21));
+        base.setColor(paper);
+        rail.setBackground(base);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(14);
+        body.addView(rail,lp);
+        String[] titles={"Мои","Каталог","Создать"};
+        int[] glyphs={R.drawable.msg_settings,R.drawable.msg_groups,R.drawable.msg_edit};
+        for(int i=0;i<3;i++){
+            int index=i;
+            TextView tab=new TextView(ctx);
+            tab.setText(titles[i]);
+            tab.setTextSize(13);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setPadding(dp(2),dp(10),dp(2),dp(10));
+            tab.setSelected(i==active);
+            int color=i==active?blue:muted;
+            tab.setTextColor(color);
+            android.graphics.drawable.Drawable glyph=ctx.getResources().getDrawable(glyphs[i]).mutate();
+            glyph.setTint(color);
+            glyph.setBounds(0,0,dp(23),dp(23));
+            tab.setCompoundDrawables(null,glyph,null,null);
+            tab.setCompoundDrawablePadding(dp(4));
+            if(i==active){
+                GradientDrawable pill=new GradientDrawable();
+                pill.setCornerRadius(dp(17));
+                pill.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(blue,34));
+                tab.setBackground(pill);
+            }else{
+                tab.setOnClickListener(v->{
+                    if(index==0)home();
+                    else if(index==1)catalog("GET",null);
+                    else studio();
+                });
+                PrizmaMotion.pressable(tab);
+            }
+            rail.addView(tab,new LinearLayout.LayoutParams(0,-2,1f));
+        }
+    }
     private void home(){
         clear();
         atHome=true;
-        TextView add=button("＋   Вставить код",()->edit(""));
+        tabs(0);
+        installedModules();
+    }
+    private void studio(){
+        clear();
+        tabs(2);
+        button("API 2.0 · пример Pulse",()->edit(LibreLocal.EXAMPLES[4]));
+        button("Собрать без кода",this::builder).setTextColor(blue);
+        button("Импорт из файла",()->filePicker(null));
+        label("Новый плагин",21,ink).setTypeface(Typeface.DEFAULT_BOLD);
+        label("Вставь код из чата или начни с примера. Публикация доступна отдельно после проверки.",15,muted);
+        TextView add=button("Вставить код",()->edit(""));
         add.setTypeface(Typeface.DEFAULT_BOLD);
         add.setTextColor(android.graphics.Color.WHITE);
         add.setGravity(android.view.Gravity.CENTER);
         GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff2358c8,0xff6541c1});
         gradient.setCornerRadius(dp(18));
         add.setBackground(gradient);
-        button("Каталог плагинов   ›",()->catalog("GET",null));
+        button("Примеры, импорт и запрос для ИИ",this::tools);
         if(plugins.contains("draft") || store.contains("draft"))
             button("Мои черновики",()->{
                 java.util.ArrayList<String> names=new java.util.ArrayList<>();
@@ -199,22 +265,114 @@ public final class LibreExtensionsActivity extends BaseFragment {
                 }
                 new android.app.AlertDialog.Builder(ctx).setItems(names.toArray(new String[0]),(d,i)->edit(sources.get(i))).show();
             });
+    }
+    private void builder(){
+        clear();
+        label("Конструктор",22,ink);
+        EditText name=new EditText(ctx);
+        name.setHint("Название плагина");
+        name.setTextColor(ink);
+        name.setHintTextColor(muted);
+        name.setSingleLine();
+        body.addView(name);
+        label("Выбери основу",15,blue);
+        String[] titles={"Очистка текста","Счётчик с кнопкой в меню","Свежие новости","Цвета Libre","Текст прописными буквами","Текст строчными буквами"};
+        RadioGroup choices=new RadioGroup(ctx);
+        for(String title:titles){
+            RadioButton row=new RadioButton(ctx);
+            row.setId(View.generateViewId());
+            row.setText(title);
+            row.setTextColor(ink);
+            row.setMinHeight(dp(48));
+            choices.addView(row);
+        }
+        choices.check(choices.getChildAt(0).getId());
+        body.addView(choices);
+        EditText color=new EditText(ctx);
+        color.setText("#8074EF");
+        color.setTextColor(ink);
+        color.setVisibility(View.GONE);
+        body.addView(color);
+        choices.setOnCheckedChangeListener((group,id)->color.setVisibility(id==group.getChildAt(3).getId()?View.VISIBLE:View.GONE));
+        button("Проверить и установить",()->{
+            int i=choices.indexOfChild(choices.findViewById(choices.getCheckedRadioButtonId()));
+            try{
+                JSONObject spec=new JSONObject(LibreLocal.EXAMPLES[i>=4?0:i]);
+                String title=name.getText().toString().trim();
+                spec.put("name",title.isEmpty()?titles[i]:title);
+                if(i>=4)spec.put("transform",i==4?"upper":"lower");
+                if(i==1)spec.put("menu",spec.getString("name"));
+                if(i==3){
+                    String hex=color.getText().toString().trim();
+                    if(!hex.matches("#[0-9a-fA-F]{6}")){color.setError("Например #8074EF");return;}
+                    spec.getJSONObject("theme").put("accent",hex);
+                    spec.getJSONObject("player").put("accent",hex);
+                    spec.put("profile",hex);
+                }
+                LibrePlugin m=new LibrePlugin(spec.toString());
+                org.telegram.messenger.AndroidUtilities.hideKeyboard(name);
+                plugin(m,null);
+            }catch(JSONException e){name.setError(e.getMessage());}
+        }).setTextColor(blue);
+        button("Назад",this::studio);
+    }
+    private void offline(){
+        label("Встроенные · API 2.0",16,blue);
+        for(String raw:LibreLocal.EXAMPLES){
+            try{
+                LibrePlugin item=new LibrePlugin(raw);
+                button(item.name,()->plugin(item,null));
+            }catch(JSONException e){label("Не удалось прочитать пример",14,muted);}
+        }
+    }
+    private void diagnose(){
+        clear();
+        int ticket=page;
+        label("Проверка на устройстве",20,ink);
+        try{
+            LibrePlugin sample=new LibrePlugin(LibreLocal.EXAMPLES[1]);
+            sample.execute(plugins,null,"action",0,"",null,(out,error)->{
+                boolean ok=error==null && out!=null && out.optJSONObject("state")!=null && out.optJSONObject("state").optInt("n")==1;
+                label(ok?"Локальные действия работают":"Локальный тест не пройден",16,ink);
+            });
+        }catch(Exception ex){label("Не удалось прочитать встроенный пример",15,muted);}
+        TextView js=label("Проверка JavaScript…",16,ink);
+        LibrePlugin.probe((out,error)->{
+            if(ticket!=page)return;
+            js.setText(error==null?out.optString("text"):error+"\nВстроенные плагины доступны без WebView.");
+        });
+        label("Тест запускает встроенный пример без передачи данных в сеть.",14,muted);
+        button("Готово",this::home);
+    }
+    private void installedModules(){
+        label("Мои плагины",21,ink).setTypeface(Typeface.DEFAULT_BOLD);
+        listModules();
+        button("Проверить работу плагинов",this::diagnose);
+    }
+    private void disableAllButton(){
         if(!plugins.getAll().isEmpty())button("Отключить все плагины",()->confirm("Отключить плагины?","Локальные данные сохранятся. Все разрешения будут отозваны.",()->{
             SharedPreferences.Editor e=plugins.edit();
             for(String id:plugins.getAll().keySet())if(id.startsWith("module:")&&!id.contains("_")){
                 e.putBoolean(id+"_enabled",false);
-                for(int cap=0;cap<8;cap++)e.remove(LibreRules.grant(id,cap));
+                for(int cap=0;cap<LibreRules.KEYS.length;cap++)e.remove(LibreRules.grant(id,cap));
             }
             e.apply();LibreRules.refresh(currentAccount);home();
         }));
-        label("Установленные",15,blue);
+    }
+    private void listModules(){
         int count=0;
         for(String key:plugins.getAll().keySet()) if(key.startsWith("module:") && !key.contains("_")){
             try{
                 LibrePlugin plugin=new LibrePlugin(plugins.getString(key,""));
                 button(plugin.name+(plugins.getBoolean(key+"_enabled",true)?"":" · выключен"),()->plugin(plugin,key));
                 count++;
-            }catch(JSONException ignored){}
+            }catch(JSONException invalid){
+                button("Не удалось прочитать плагин",()->new android.app.AlertDialog.Builder(ctx)
+                    .setItems(new String[]{"Исправить код","Удалить"},(d,i)->{
+                        if(i==0)edit(plugins.getString(key,""));
+                        else confirm("Удалить плагин?","Локальные данные будут удалены.",()->removeModule(key));
+                    }).show());
+            }
         }
         for(String key:store.getAll().keySet()) if(key.startsWith("src_")){
             try {
@@ -223,9 +381,14 @@ public final class LibreExtensionsActivity extends BaseFragment {
                 count++;
             } catch(IllegalArgumentException ignored){}
         }
-        if(count==0)label("Пока пусто. Выбери плагин в каталоге или вставь код из чата.",15,muted);
+        if(count==0){
+            label("Попробуй готовый плагин или собери свой.",15,muted);
+            button("Создать без кода",this::builder);
+            offline();
+            button("Открыть каталог",()->catalog("GET",null)).setTextColor(blue);
+        }else disableAllButton();
     }
-    private static final String AI_PROMPT="Напиши плагин Libre для Android. Моя задача — [опиши задачу]. Верни только JavaScript без Markdown. Первая строка строго // {\"api\":1,\"name\":\"Название\",\"draft\":false,\"options\":[]}. Дальше синхронная функция run({event,action,input,settings,state}), возвращающая объект {text,buttons,state}. event — open, action или draft. action — индекс кнопки с нуля или -1. До 8 коротких кнопок, до 8 настроек-переключателей (по умолчанию true). state — JSON-объект до 4096 символов. Для обработки черновика укажи draft:true, при event draft обработай input и верни {text}. Нет сети, DOM, Android API и библиотек. До 16384 символов кода. Необязательная вторая строка с правами, оставь только нужные поля из примера. round 0.1–0.5, press 0.9–1, travel 0–2, cover 0.65–1. feed — обратная польская запись до 48 элементов, base fresh media interest rate hours length affinity, числа, + - * / min max. state.widget — подпись виджета. Пример:\n"+LibrePlugin.DEMO;
+    private static final String AI_PROMPT="Напиши плагин Libre для Android. Моя задача — [опиши задачу]. Верни только JavaScript без Markdown. Первая строка строго // {\"api\":1,\"name\":\"Название\",\"draft\":false,\"options\":[]}. Дальше синхронная функция run({event,action,input,settings,state}), возвращающая объект {text,buttons,state}. event — open, action или draft. action — индекс кнопки с нуля или -1. До 8 коротких кнопок, до 8 настроек-переключателей (по умолчанию true). state — JSON-объект до 4096 символов. Для обработки черновика укажи draft:true, при event draft обработай input и верни {text}. Нет сети, DOM, Android API и библиотек. До 16384 символов кода. Необязательная вторая строка с правами, оставь только нужные поля из примера. round 0.1–0.5, press 0.9–1, travel 0–2, cover 0.65–1. feed — обратная польская запись до 48 элементов, base fresh media interest rate hours length affinity, числа, + - * / min max. Пример:\n"+LibrePlugin.DEMO;
     private void tools(){
         new android.app.AlertDialog.Builder(ctx).setTitle("Создание плагина")
             .setItems(new String[]{"Скопировать запрос для ИИ","Импортировать .libre.js","Пример обработки текста","Пример со всеми правами"},(d,i)->{
@@ -260,17 +423,16 @@ public final class LibreExtensionsActivity extends BaseFragment {
         editor.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         body.addView(editor);
         button("Продолжить   ›",()->{
-            String code=editor.getText().toString().replace("\r\n","\n").trim();
-            if(code.startsWith("\uFEFF"))code=code.substring(1).trim();
-            if(code.startsWith("\u0060\u0060\u0060")&&code.endsWith("\u0060\u0060\u0060")&&code.indexOf('\n')>=0)
-                code=code.substring(code.indexOf('\n')+1,code.length()-3).trim();
+            String code;
+            try{code=LibreLocal.normalize(editor.getText().toString());}
+            catch(JSONException e){editor.setError(e.getMessage());return;}
             if(code.isEmpty()){editor.setError("Вставь код");return;}
             if(code.startsWith("// ")){
                 try{
                     LibrePlugin module=new LibrePlugin(code);
                     org.telegram.messenger.AndroidUtilities.hideKeyboard(editor);
                     plugin(module,null);
-                }catch(JSONException e){editor.setError("Проверь заголовок плагина");}
+                }catch(JSONException e){editor.setError(e.getMessage());}
                 return;
             }
             draft=code;
@@ -355,12 +517,19 @@ public final class LibreExtensionsActivity extends BaseFragment {
         screen.launchKey=id;
         return screen;
     }
+    private void removeModule(String key){
+        SharedPreferences.Editor e=plugins.edit();
+        for(String k:plugins.getAll().keySet())if(k.equals(key)||k.startsWith(key+"_"))e.remove(k);
+        e.apply();
+        LibreRules.changed(currentAccount,plugins,key);
+        home();
+    }
     private void install(LibrePlugin module,String old){permissions(module,null,old);}
     private void permissions(LibrePlugin module,String key,String old){
         String id=key==null?"module:"+java.util.UUID.randomUUID():key;
         java.util.ArrayList<Integer> caps=new java.util.ArrayList<>();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
-        for(int i=0;i<8;i++)if(module.rules.requested[i]){
+        for(int i=0;i<LibreRules.KEYS.length;i++)if(module.rules.requested[i]){
             caps.add(i);
             labels.add(LibreRules.NAMES[i]+(i==2?" · "+module.rules.widget:i==4?" · "+module.rules.menu:""));
         }
@@ -411,22 +580,32 @@ public final class LibreExtensionsActivity extends BaseFragment {
     private void plugin(LibrePlugin module,String key){
         clear();
         label(module.name,23,ink).setTypeface(Typeface.DEFAULT_BOLD);
+        label(module.local!=null?"Локальный · работает без WebView":"JavaScript · изолированная среда",14,blue);
         label(module.draft?"Доступ к тексту только при вызове из чата с подтверждением":"Без доступа к чатам и сети",14,muted);
         boolean enabled=key==null || plugins.getBoolean(key+"_enabled",true);
         int requested=0,granted=0;
-        for(int i=0;i<8;i++)if(module.rules.requested[i]){
+        for(int i=0;i<LibreRules.KEYS.length;i++)if(module.rules.requested[i]){
             requested++;
             if(key!=null && plugins.getBoolean(LibreRules.grant(key,i),false))granted++;
         }
         if(requested>0 && key==null){
             java.util.ArrayList<String> rights=new java.util.ArrayList<>();
-            for(int cap=0;cap<8;cap++)if(module.rules.requested[cap])rights.add(LibreRules.NAMES[cap]);
+            for(int cap=0;cap<LibreRules.KEYS.length;cap++)if(module.rules.requested[cap])rights.add(LibreRules.NAMES[cap]);
             label("Запрашивает · "+android.text.TextUtils.join(", ",rights),14,muted);
         }
         if(requested>0 && key!=null)button("Разрешения   "+granted+" из "+requested+"   ›",()->permissions(module,key,null));
+        if(key!=null && module.rules.requested[LibreRules.EVENTS]){
+            button("Сбросить счётчики",()->confirm("Обнулить активность?","Будут удалены только счётчики этого плагина.",()->{
+                plugins.edit().remove(key+"_chats").remove(key+"_feed").apply();
+                plugin(module,key);
+            }));
+        }
+        if(key!=null&&enabled&&requested>0&&granted==0)label("Права выключены. Открой раздел разрешений, чтобы применить изменения.",14,muted);
         if(enabled){
             if(module.draft && (key==null||LibreRules.allowed(plugins,key,LibreRules.DRAFT)))button("Проверить на своём тексте",()->testDraft(module,key));
-            button(key==null?"Запустить предпросмотр":"Открыть",()->run(module,key,-1)).setTextColor(blue);
+            if(module.rules.blocks!=null && (key==null || LibreRules.allowed(plugins,key,LibreRules.SCREEN)))
+                button(key==null?"Предпросмотр экрана":"Открыть экран",()->panel(module,key)).setTextColor(blue);
+            else button(key==null?"Запустить предпросмотр":"Открыть",()->run(module,key,-1)).setTextColor(blue);
         }
         if(key==null){
             button("Установить на устройство",()->{
@@ -468,15 +647,12 @@ public final class LibreExtensionsActivity extends BaseFragment {
                 body.addView(v);
             }
             button("Удалить с устройства",()->confirm("Удалить плагин?","Настройки и локальные данные будут удалены.",()->{
-                SharedPreferences.Editor changes=plugins.edit();
-                for(String k:plugins.getAll().keySet())if(k.equals(key)||k.startsWith(key+"_"))changes.remove(k);
-                changes.apply();LibreRules.changed(currentAccount,plugins,key);
-                home();
+                removeModule(key);
             }));
         }
         button("Код и публикация   ›",()->new android.app.AlertDialog.Builder(ctx)
             .setItems(new String[]{"Редактировать код","Сохранить файл","Поделиться кодом","Опубликовать в каталоге"},(d,i)->{
-                if(i==0)edit(module.source);
+                if(i==0)edit(module.editable());
                 if(i==1)filePicker(module.source);
                 if(i==2)ctx.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(Intent.EXTRA_TEXT,module.source),"Поделиться"));
@@ -484,6 +660,136 @@ public final class LibreExtensionsActivity extends BaseFragment {
             }).show());
     }
 
+    private boolean granted(String key,int cap){
+        return currentAccount==UserConfig.selectedAccount && key!=null && LibreRules.allowed(plugins,key,LibreRules.SCREEN)&&LibreRules.allowed(plugins,key,cap);
+    }
+    private void transport(String key,int direction){
+        if(!granted(key,LibreRules.PLAYBACK))return;
+        org.telegram.messenger.MediaController mc=org.telegram.messenger.MediaController.getInstance();
+        org.telegram.messenger.MessageObject track=mc.getPlayingMessageObject();
+        if(track==null || !track.isMusic() || track.currentAccount!=currentAccount){
+            Toast.makeText(ctx,"Сначала включи музыку",Toast.LENGTH_SHORT).show();return;
+        }
+        if(direction<0)mc.playPreviousMessage();
+        else if(direction>0)mc.playNextMessage();
+        else if(mc.isMessagePaused())mc.playMessage(track);
+        else mc.pauseMessage(track);
+    }
+    private TextView tile(String text,int size){
+        TextView v=label(text,size,ink);
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(paper);bg.setCornerRadius(dp(20));
+        v.setBackground(bg);v.setPadding(dp(18),dp(18),dp(18),dp(18));
+        ((LinearLayout.LayoutParams)v.getLayoutParams()).bottomMargin=dp(9);
+        return v;
+    }
+    private void panel(LibrePlugin m,String key){
+        clear();
+        int ticket=page;
+        LibreRules r=m.rules;
+        label((key==null?"Предпросмотр · ":"Плагин · ")+m.name,15,blue);
+        for(int i=0;i<r.blocks.length();i++){
+            JSONObject block=r.blocks.optJSONObject(i);
+            String type=block.optString("type"), caption=block.optString("title","");
+            if(!caption.isEmpty())label(caption,16,blue);
+            switch(type){
+                case "title":label(block.optString("text"),25,ink).setTypeface(Typeface.DEFAULT_BOLD);break;
+                case "text":tile(block.optString("text"),16);break;
+                case "tool":button("Запустить инструмент",()->run(m,key,-1));break;
+                case "events":
+                    tile(granted(key,LibreRules.EVENTS)?"Открытия чатов   "+plugins.getLong(key+"_chats",0)+"\nОткрытия ленты   "+plugins.getLong(key+"_feed",0):"Счётчики · нет доступа",17);
+                    break;
+                case "stats":
+                    TextView stats=tile("Статистика · нет доступа",17);
+                    if(granted(key,LibreRules.STATS)){
+                        stats.setText("Загрузка…");
+                        org.telegram.messenger.PrizmaListening.load(UserConfig.getInstance(currentAccount).getClientUserId(),2,data->{
+                            if(ticket==page && granted(key,LibreRules.STATS))stats.setText(data.failed?"Статистика недоступна":data.plays+" прослушиваний\n"+data.unique+" разных треков · "+data.ms/60000+" мин");
+                        });
+                    }
+                    break;
+                case "track":
+                    TextView track=tile("Музыка · нет доступа",18);
+                    if(granted(key,LibreRules.PLAYBACK)){
+                        track.post(new Runnable(){
+                            public void run(){
+                                if(page!=ticket || !track.isAttachedToWindow() || !granted(key,LibreRules.PLAYBACK))return;
+                                org.telegram.messenger.MessageObject song=org.telegram.messenger.MediaController.getInstance().getPlayingMessageObject();
+                                String value=song!=null && song.currentAccount==currentAccount && song.isMusic()?song.getMusicTitle()+"\n"+song.getMusicAuthor():"Нет активного трека";
+                                if(!value.contentEquals(track.getText()))track.setText(value);
+                                track.postDelayed(this,900);
+                            }
+                        });
+                    }
+                    break;
+                case "settings":
+                case "feed":
+                case "player":
+                    if(!granted(key,LibreRules.NAVIGATE)){tile("Переходы · нет доступа",15);break;}
+                    button(type.equals("feed")?"Открыть ленту":type.equals("player")?"Полный плеер":"Настройки Libre",()->{
+                        if(!granted(key,LibreRules.NAVIGATE))return;
+                        if(type.equals("settings"))presentFragment(new PrizmaSettingsActivity());
+                        else if(type.equals("feed"))presentFragment(new PrizmaFeedActivity(new android.os.Bundle()));
+                        else org.telegram.ui.Components.PrizmaFullPlayer.show(ctx);
+                    });
+                    break;
+                case "seek":
+                    if(!granted(key,LibreRules.PLAYBACK)){tile("Перемотка · нет доступа",15);break;}
+                    SeekBar seek=new SeekBar(ctx);
+                    seek.setContentDescription("Позиция воспроизведения");
+                    seek.setMax(1000);
+                    body.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
+                    seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                        org.telegram.messenger.MessageObject initial;
+                        public void onStartTrackingTouch(SeekBar v){
+                            initial=org.telegram.messenger.MediaController.getInstance().getPlayingMessageObject();
+                        }
+                        public void onProgressChanged(SeekBar v,int p,boolean user){}
+                        public void onStopTrackingTouch(SeekBar v){
+                            org.telegram.messenger.MediaController mc=org.telegram.messenger.MediaController.getInstance();
+                            if(granted(key,LibreRules.PLAYBACK)&&initial!=null&&initial.currentAccount==currentAccount&&initial.isMusic()&&mc.getPlayingMessageObject()==initial)
+                                mc.seekToProgress(initial,v.getProgress()/1000f);
+                            initial=null;
+                        }
+                    });
+                    seek.post(new Runnable(){
+                        public void run(){
+                            if(page!=ticket||!seek.isAttachedToWindow()||!granted(key,LibreRules.PLAYBACK))return;
+                            org.telegram.messenger.MessageObject song=org.telegram.messenger.MediaController.getInstance().getPlayingMessageObject();
+                            boolean music=song!=null&&song.currentAccount==currentAccount&&song.isMusic();
+                            seek.setEnabled(music);
+                            if(!seek.isPressed())seek.setProgress(music?(int)(song.audioProgress*1000):0);
+                            seek.postDelayed(this,500);
+                        }
+                    });
+                    break;
+                case "controls":
+                    if(!granted(key,LibreRules.PLAYBACK)){tile("Управление музыкой · нет доступа",15);break;}
+                    LinearLayout row=new LinearLayout(ctx);
+                    body.addView(row,new LinearLayout.LayoutParams(-1,-2));
+                    for(int j=0;j<3;j++){
+                        int direction=j-1;
+                        Button b=new Button(ctx);
+                        b.setAllCaps(false);b.setText(new String[]{"Назад","Пуск / пауза","Далее"}[j]);
+                        b.setOnClickListener(v->transport(key,direction));
+                        row.addView(b,new LinearLayout.LayoutParams(0,-2,1f));
+                    }
+                    break;
+            }
+        }
+        button("Управление плагином",()->plugin(m,key));
+        if(granted(key,LibreRules.ANIMATION)&&PrizmaMotion.lively()){
+            float[] dy=r.offsets.clone();
+            for(int j=0;j<dy.length;j++)dy[j]*=ctx.getResources().getDisplayMetrics().density;
+            for(int j=1;j<body.getChildCount()-1;j++){
+                View v=body.getChildAt(j);
+                android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,r.scales),
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,r.scales),
+                    android.animation.PropertyValuesHolder.ofFloat(View.TRANSLATION_Y,dy)).setDuration(r.duration).start();
+            }
+        }
+    }
     private JSONObject preview;
     private void run(LibrePlugin module,String key,int action){
         clear();
@@ -509,7 +815,10 @@ public final class LibreExtensionsActivity extends BaseFragment {
                     if(LibrePlugin.label(name))button(name,()->run(module,key,which));
                 }
             }
-            label("Управление Libre",14,muted);
+            if(error!=null){
+                button("Исправить код",()->edit(module.editable()));
+                button("Открыть встроенные плагины",()->catalog("GET",null));
+            }
             button("К плагину",()->plugin(module,key));
         });
     }
@@ -519,18 +828,26 @@ public final class LibreExtensionsActivity extends BaseFragment {
         clear();
         int ticket=page;
         busy=true;
-        button("Мои расширения",this::home);
+        tabs(1);
+        offline();
         note=label("Подключение к Libre Cloud…",15,blue);
         JSONObject bodyJson=null;
         if(code!=null){
             bodyJson=new JSONObject();
             try {bodyJson.put("source",code);}catch(JSONException e){busy=false;return;}
         }
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(()->{
+            if(page!=ticket||!busy||getParentActivity()==null)return;
+            busy=false;
+            note.setText("Сервер пока не ответил. Встроенные плагины доступны выше.");
+            button("Проверить каталог",()->catalog("GET",null));
+        },15000);
         PrizmaCloud.call(currentAccount,method,"/v1/community/scripts",bodyJson,r->{
             if(page!=ticket || getParentActivity()==null)return;
             busy=false;
             if(r==null||r.code!=200||r.body==null){
                 note.setText(r!=null&&r.code==404?"Обнови сервер Libre Cloud. Обмен исходниками через сообщения уже доступен.":"Не удалось открыть каталог. Проверь вход в Libre Cloud и соединение.");
+                if(r!=null && r.code>0)note.append(" · HTTP "+r.code);
                 button("Повторить загрузку",()->catalog("GET",null));
                 return;
             }
@@ -553,7 +870,7 @@ public final class LibreExtensionsActivity extends BaseFragment {
                         if(list.optString(i).startsWith("// ")){
                             try{
                                 LibrePlugin js=new LibrePlugin(list.optString(i));
-                                button(js.name+" · JS",()->plugin(js,null));
+                                button(js.name+(js.local==null?" · JS":" · Локальный"),()->plugin(js,null));
                             }catch(JSONException ignored){}
                             continue;
                         }

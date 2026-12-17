@@ -51,8 +51,7 @@ public final class LibreShieldActivity extends BaseFragment {
     }
 
     private void update() {
-        summary.setText((PrizmaConfig.streamer() ? "Маскировка включена" : "Обычный экран")
-                + "\n" + (PrizmaConfig.widgetNetwork() ? "Виджеты могут выходить в сеть" : "Фоновое обновление виджетов выключено"));
+        summary.setText((PrizmaConfig.streamer() ? "Маскировка включена" : "Обычный экран"));
     }
 
     @Override public View createView(Context c) {
@@ -62,6 +61,10 @@ public final class LibreShieldActivity extends BaseFragment {
         frame.setBaseColor(base);
         frame.setBackgroundColor(base);
         ScrollView scroll = new ScrollView(c);
+        scroll.setFillViewport(true);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.setFocusableInTouchMode(true);
+        scroll.requestFocus();
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
         body = new LinearLayout(c);
@@ -78,7 +81,7 @@ public final class LibreShieldActivity extends BaseFragment {
         frame.addPane(summary,dp(22),true);
         update();
         heading("На этом устройстве");
-        option("Скрывать данные в списке чатов", PrizmaConfig.streamer(), on -> {
+        option("Маскировать личные данные", PrizmaConfig.streamer(), on -> {
             PrizmaConfig.setStreamer(on);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
         });
@@ -116,11 +119,8 @@ public final class LibreShieldActivity extends BaseFragment {
                 }).show());
         PrizmaMotion.pressable(clear);
         body.addView(clear);
-        heading("Виджеты и движение");
-        option("Оставлять виджеты при прокрутке",PrizmaConfig.widgetPinned(),PrizmaConfig::setWidgetPinned);
-        option("Обновлять погоду и курсы в сети",PrizmaConfig.widgetNetwork(),PrizmaConfig::setWidgetNetwork);
+        heading("Анимации");
         option("Уменьшить движение Libre",PrizmaConfig.quietMotion(),PrizmaConfig::setQuietMotion);
-        heading("Для обновления виджетов выбранные города и валюты отправляются в Open-Meteo, CoinGecko и open.er-api.com. Эти сервисы видят IP.");
         return fragmentView = frame;
     }
 }

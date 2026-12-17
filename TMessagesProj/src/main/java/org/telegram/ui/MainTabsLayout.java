@@ -54,7 +54,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private final boolean dock = PrizmaConfig.dockTabs();
 
     public MainTabsLayout(Context context, Theme.ResourcesProvider resourcesProvider) {
-        super(context, PrizmaConfig.dockTabs() ? new CubicBezierInterpolator(0.2, 1.16, 0.32, 1) : CubicBezierInterpolator.EASE_OUT_QUINT, PrizmaConfig.dockTabs() ? 460L : 420L);
+        super(context, PrizmaConfig.dockTabs() ? new CubicBezierInterpolator(0.22, 1.04, 0.32, 1) : CubicBezierInterpolator.EASE_OUT_QUINT, PrizmaConfig.dockTabs() ? 340L : 360L);
         this.resourcesProvider = resourcesProvider;
     }
 
