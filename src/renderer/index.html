@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: tgfile: https:; media-src 'self' blob: tgfile: https:; connect-src 'self' tgfile:; font-src 'self' data:">
+  <title>Libre</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="titlebar"><img src="icon.png" alt=""><span>Libre</span></div>
+  <div id="auth" hidden></div>
+
+  <!-- Планшетный режим Libre для Android: слева экран чатов, справа открытый раздел -->
+  <div id="app" hidden>
+    <aside id="sidebar">
+      <!-- Шапка как в Telegram Desktop: меню и поиск -->
+      <header class="actionbar side-head">
+        <button id="menu-btn" class="icon-btn" data-icon="menu" title="Меню"></button>
+        <div class="search-field">
+          <span class="sf-ic" data-icon="search" data-size="18"></span>
+          <input id="chat-search" placeholder="Поиск" autocomplete="off" spellcheck="false">
+          <button id="search-close" class="icon-btn sf-clear" data-icon="close" data-size="18" title="Очистить (Esc)" hidden></button>
+        </div>
+        <button id="search-toggle" class="icon-btn" data-icon="search" title="Поиск (Ctrl+K)" hidden></button>
+      </header>
+      <div id="search-bar" hidden></div>
+      <div id="chat-tabs" class="folder-tabs">
+        <button data-list="main" class="on">Все чаты</button>
+        <button data-list="archive">Архив <span class="badge grey"></span></button>
+      </div>
+      <div id="stories" class="stories" hidden></div>
+      <div id="chatlist"></div>
+
+    </aside>
+
+    <!-- Боковое меню, как в Telegram Desktop -->
+    <div id="drawer-back" hidden></div>
+    <nav id="drawer" aria-label="Меню" hidden>
+      <div id="drawer-head"></div>
+      <div id="rail" class="drawer-list">
+        <button data-act="profile"><span data-icon="person"></span>Мой профиль</button>
+        <button data-act="wallet"><span data-icon="wallet"></span>Кошелёк<b class="dr-badge" id="drawer-stars"></b></button>
+        <button data-act="gifts"><span data-icon="gift"></span>Подарки и NFT</button>
+        <div class="dr-sep"></div>
+        <button data-view="chats" class="on"><span data-icon="chat"></span>Чаты</button>
+        <button data-view="music"><span data-icon="music"></span>Музыка</button>
+        <button data-view="social"><span data-icon="sparkle"></span>Libre: кланы и стены</button>
+        <button data-act="saved"><span data-icon="bookmark"></span>Избранное</button>
+        <button data-act="feed"><span data-icon="feed"></span>Лента каналов</button>
+        <div class="dr-sep"></div>
+        <button data-view="settings"><span data-icon="settings"></span>Настройки</button>
+        <button data-act="look"><span data-icon="eye"></span>Интерфейс</button>
+        <label class="dr-switch"><span data-icon="moon"></span>Ночной режим<span class="switch"><input type="checkbox" id="night-toggle"><span></span></span></label>
+      </div>
+      <div class="drawer-foot">Libre для ПК <span id="drawer-ver"></span><br><span class="muted">Telegram + функции Libre</span></div>
+    </nav>
+
+    <main id="pane">
+      <section id="view-chats" class="view">
+        <div id="chat-empty" class="chat-empty">
+          <div class="service-pill">Выберите чат, чтобы начать общение</div>
+        </div>
+        <div id="chat" hidden>
+          <header id="chat-head" class="actionbar"></header>
+          <div id="select-bar" class="actionbar select-bar" hidden></div>
+          <div id="pinned-bar" hidden></div>
+          <div class="messages-wrap">
+            <canvas id="snow" aria-hidden="true"></canvas>
+            <div id="messages"></div>
+            <button id="to-bottom" class="to-bottom" title="Вниз" hidden><span class="tb-count"></span></button>
+          </div>
+          <div id="calc-chip" class="calc-chip" hidden></div>
+          <div id="reply-bar" hidden>
+            <div class="reply-icon" data-icon="back" data-size="22"></div>
+            <div class="reply-line"></div>
+            <div class="reply-mid"><b id="reply-title"></b><div id="reply-text"></div></div>
+            <button id="reply-close" class="icon-btn" data-icon="close" title="Отмена (Esc)"></button>
+          </div>
+          <div id="fmt-preview" class="fmt-preview" hidden></div>
+          <div id="composer">
+            <button class="icon-btn" data-icon="emoji" title="Эмодзи: Win + ."></button>
+            <textarea id="composer-input" rows="1" placeholder="Сообщение" spellcheck="true"></textarea>
+            <button id="attach-btn" class="icon-btn" data-icon="attach" title="Прикрепить файл"></button>
+            <button id="send-btn" class="send" data-icon="send" title="Отправить (Enter)"></button>
+          </div>
+          <div id="composer-readonly" hidden>Вы не можете писать в этот чат</div>
+        </div>
+      </section>
+
+      <section id="view-music" class="view page libre-page" hidden>
+        <div class="page-head glass-bar">
+          <button class="icon-btn page-back" data-icon="back" title="К чатам"></button><h1>Музыка</h1>
+          <div id="music-tabs" class="pill-tabs">
+            <button data-tab="library" class="on">Библиотека</button>
+            <button data-tab="playlists">Плейлисты</button>
+            <button data-tab="queue">Очередь</button>
+            <button data-tab="eq">Эквалайзер</button>
+            <button data-tab="lyrics">Текст</button>
+          </div>
+        </div>
+        <div id="music-body" class="page-body"></div>
+      </section>
+
+      <section id="view-social" class="view page libre-page" hidden>
+        <div class="page-head glass-bar">
+          <button class="icon-btn page-back" data-icon="back" title="К чатам"></button><h1>Libre: кланы и стены</h1>
+          <div id="social-tabs" class="pill-tabs">
+            <button data-tab="clan" class="on">Мой клан</button>
+            <button data-tab="profile">Мой профиль</button>
+            <button data-tab="top">Топ кланов</button>
+          </div>
+        </div>
+        <div id="social-body" class="page-body narrow"></div>
+      </section>
+
+      <section id="view-settings" class="view page libre-page" hidden>
+        <div class="page-head glass-bar"><button class="icon-btn page-back" data-icon="back" title="К чатам"></button><h1>Настройки</h1></div>
+        <div id="settings-body" class="page-body narrow"></div>
+      </section>
+
+      <!-- Мини-плеер Libre (PrizmaMiniPlayer) -->
+      <footer id="player-bar" class="glass" hidden>
+        <div class="pb-left">
+          <div class="pb-cover cover"></div>
+          <div class="pb-meta"><div class="pb-title"></div><div class="pb-artist"></div></div>
+        </div>
+        <div class="pb-center">
+          <div class="pb-btns">
+            <button data-act="shuffle" class="icon-btn" data-icon="shuffle" data-size="20" title="Перемешать"></button>
+            <button data-act="prev" class="icon-btn" data-icon="prev" title="Назад"></button>
+            <button data-act="play" class="round-btn big" data-icon="play" title="Пауза / играть"></button>
+            <button data-act="next" class="icon-btn" data-icon="next" title="Дальше"></button>
+            <button data-act="repeat" class="icon-btn" data-icon="repeat" data-size="20" title="Повтор"></button>
+          </div>
+          <div class="pb-seekrow"><span class="pb-cur">0:00</span><input class="pb-seek" type="range" min="0" max="1000" value="0"><span class="pb-total">0:00</span></div>
+        </div>
+        <div class="pb-right">
+          <button data-act="together" class="icon-btn" data-icon="together" data-size="20" title="Слушать вместе"></button>
+          <button data-act="lyrics" class="icon-btn" data-icon="mic" data-size="20" title="Текст песни"></button>
+          <button data-act="queue" class="icon-btn" data-icon="queue" data-size="20" title="Очередь"></button>
+          <button data-act="eq" class="icon-btn" data-icon="eq" data-size="20" title="Эквалайзер"></button>
+          <button data-act="sleep" class="icon-btn" data-icon="moon" data-size="20" title="Таймер сна"></button>
+          <input class="pb-vol" type="range" min="0" max="1" step="0.01" title="Громкость">
+          <button data-act="close" class="icon-btn" data-icon="close" data-size="20" title="Закрыть плеер"></button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+  <script src="vendor/lottie_light.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

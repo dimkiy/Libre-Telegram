@@ -1,0 +1,2 @@
+Эмодзи: Noto Emoji (c) Google, лицензия Apache 2.0 — https://github.com/googlefonts/noto-emoji
+Набор и карта: emoji-datasource (MIT) — https://github.com/iamcal/emoji-data

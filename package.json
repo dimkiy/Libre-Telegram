@@ -1,0 +1,71 @@
+{
+  "name": "libre-desktop",
+  "version": "0.6.4",
+  "description": "Libre — неофициальный клиент Telegram для ПК",
+  "main": "src/main/main.js",
+  "license": "GPL-2.0",
+  "scripts": {
+    "start": "electron .",
+    "devtools": "electron . --devtools",
+    "dist": "electron-builder --win nsis portable",
+    "dist:dir": "electron-builder --win dir",
+    "predist": "node scripts/embed-keys.js",
+    "predist:dir": "node scripts/embed-keys.js",
+    "emoji": "node scripts/build-emoji.js"
+  },
+  "dependencies": {
+    "prebuilt-tdlib": "^0.1008071.0",
+    "qrcode": "^1.5.4",
+    "tdl": "^8.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "emoji-datasource-google": "^16.0.0",
+    "lottie-web": "^5.13.0"
+  },
+  "author": "Libre",
+  "build": {
+    "appId": "online.bestfork.libre.desktop",
+    "productName": "Libre",
+    "copyright": "GPL-2.0",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "!src/**/*.map",
+      "node_modules/**/*",
+      "!node_modules/@prebuilt-tdlib/types/**",
+      "!scripts/**"
+    ],
+    "asarUnpack": [
+      "node_modules/@prebuilt-tdlib/**",
+      "node_modules/tdl/**/*.node"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Libre",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Libre-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Libre-${version}-portable.${ext}"
+    },
+    "npmRebuild": false
+  }
+}
