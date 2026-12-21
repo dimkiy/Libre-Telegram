@@ -1,0 +1,43 @@
+from pathlib import Path
+import json, re, subprocess, os, sys, tempfile, plistlib, zipfile
+kit = Path(__file__).resolve().parent
+root = Path.cwd()
+def edit(path, fn):
+    p = Path(path)
+    s = p.read_text(encoding="utf8")
+    t = fn(s)
+    if s == t:
+        raise ValueError(path)
+    p.write_text(t, encoding="utf8", newline="\n")
+def lite(s):
+    a=s.index("        let isCapable = cpuCount >= 4")
+    b=s.index("    }()", a)
+    t=s[a:b].replace("        let isCapable = cpuCount >= 4","")
+    t=t.replace(": true",": false").replace(": isCapable",": false")
+    assert t.count(": false")==7
+    return s[:a]+t+s[b:]
+edit("submodules/TelegramUIPreferences/Sources/MediaAutoDownloadSettings.swift",lite)
+edit("Telegram/BUILD",lambda s:s.replace("<string>Telegram</string>","<string>Libre</string>"))
+edit("build-system/Make/Make.py",lambda s:s.replace("combined_arguments += ['build']", "combined_arguments += ['build', '--//Telegram:disableExtensions', '--//Telegram:disableProvisioningProfiles', '--features=-apple_codesign']"))
+if "--prepare" in sys.argv:
+    sys.exit()
+for p in Path("Telegram/Telegram-iOS").glob("*.lproj/InfoPlist.strings"):
+    enc="utf-16" if p.read_bytes()[:2] in [b'\xff\xfe',b'\xfe\xff'] else "utf-8"
+    s=p.read_text(encoding=enc)
+    p.write_text(re.sub(r'(CFBundleDisplayName"?\s*=\s*")[^"]*"',r'\g<1>Libre"',s),encoding=enc)
+icons=list(Path("Telegram/Telegram-iOS/DefaultAppIcon.xcassets").rglob("*.png"))
+assert icons
+for p in icons:
+    n=int.from_bytes(p.read_bytes()[16:20],"big")
+    subprocess.run(["sips","-z",str(n),str(n),str(kit/"icon.png"),"--out",str(p)],check=True)
+cfg=json.loads(Path("build-system/template_minimal_development_configuration.json").read_text())
+cfg.update(bundle_id="org.dimkiy.libreclassic",api_id=os.environ["TG_API_ID"],api_hash=os.environ["TG_API_HASH"],team_id=os.environ["TEAM_ID"],is_internal_build="false",app_specific_url_scheme="libreclassic")
+with tempfile.TemporaryDirectory() as d:
+    f=Path(d)/"config.json"
+    f.write_text(json.dumps(cfg))
+    subprocess.run([sys.executable,"build-system/Make/Make.py","--cacheDir="+str(Path.home()/"libre-cache"),"build","--configurationPath="+str(f),"--xcodeManagedCodesigning","--buildNumber=100001","--configuration=release_arm64"],check=True)
+    ipa=Path("bazel-bin/Telegram/Telegram.ipa")
+    with zipfile.ZipFile(ipa) as z:
+        info=plistlib.loads(z.read("Payload/Telegram.app/Info.plist"))
+        assert info["CFBundleDisplayName"]=="Libre" and float(info["MinimumOSVersion"])<=12
+    (kit/"Libre6-unsigned.ipa").write_bytes(ipa.read_bytes())

@@ -1,0 +1,11 @@
+*
+!/.github/
+!/.github/workflows/
+!/.github/workflows/ios.yml
+!/.gitignore
+!/.gitattributes
+!/build.py
+!/build.sh
+!/seal.py
+!/README.txt
+!/icon.png
