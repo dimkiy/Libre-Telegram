@@ -2,6 +2,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")"
+/opt/libre/venv/bin/pip install -q "Pillow>=12"
 cp server.py /opt/libre/server.py
 cp publish-update.sh /root/publish-update.sh
 cp setup-music-channel.sh /root/setup-music-channel.sh

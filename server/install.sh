@@ -37,7 +37,7 @@ chmod 700 /var/lib/libre/db
 echo "== python"
 python3 -m venv /opt/libre/venv
 /opt/libre/venv/bin/pip install -q --upgrade pip
-/opt/libre/venv/bin/pip install -q "aiohttp>=3.9,<4"
+/opt/libre/venv/bin/pip install -q "aiohttp>=3.9,<4" "Pillow>=12"
 
 echo "== настройки"
 if [ -f /etc/libre.env ] && grep -q '^VIEW_SALT=' /etc/libre.env; then
