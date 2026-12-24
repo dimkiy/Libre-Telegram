@@ -13,35 +13,54 @@ import org.telegram.ui.ActionBar.AlertDialog;
 public final class PrizmaMaxSetup {
     private PrizmaMaxSetup() {}
 
-    public static void start(Context ctx) {
-        if (ctx == null) return;
-        if (!PrizmaCloud.configured()) {
-            Toast.makeText(ctx, "Это работает через сервер Libre — он не подключён", Toast.LENGTH_LONG).show();
-            return;
+    public static void start(Context ctx){
+        if(ctx==null)return;
+        int account=org.telegram.messenger.UserConfig.selectedAccount;
+        org.telegram.messenger.UserConfig config=org.telegram.messenger.UserConfig.getInstance(account);
+        long uid=config.getClientUserId();
+        String user=org.telegram.messenger.UserObject.getUserName(config.getCurrentUser());
+        boolean on=PrizmaMaxListener.valid(account);
+        boolean access=PrizmaMaxListener.accessGranted(ctx);
+        String status=on?"Включено для "+user+" · "+uid:PrizmaMaxListener.owner()==0?"Выключено":"Привязка к другому аккаунту или серверу";
+        String details=status+"\nДоступ Android · "+(access?"разрешён":"не выдан")
+            +"\nСлужба · "+(PrizmaMaxListener.connected()?"подключена":"не подключена")
+            +(on?"\n"+PrizmaMaxListener.status():"")
+            +"\n\n1. Включите уведомления MAX с текстом.\n2. Разрешите Libre доступ к уведомлениям Android.\n3. Откройте @"+PrizmaCloud.bot()+" и нажмите «Старт».\n4. Привяжите аккаунт и отправьте тест. Тест проверяет только сервер и бота.";
+        if(access&&on&&!PrizmaMaxListener.connected())PrizmaMaxListener.rebind(ctx);
+        java.util.ArrayList<String> items=new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
+        items.add("Доступ к уведомлениям Android");
+        actions.add(()->{
+            try{ctx.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+            catch(Exception e){Toast.makeText(ctx,"Откройте доступ к уведомлениям в настройках Android",Toast.LENGTH_LONG).show();}
+        });
+        if(PrizmaCloud.configured() && PrizmaCloud.host().startsWith("https://") && uid!=0){
+            items.add("Открыть @"+PrizmaCloud.bot());
+            actions.add(()->openBot(ctx));
+            if(!on){
+                items.add("Привязать "+user);
+                actions.add(()->new AlertDialog.Builder(ctx).setTitle("Включить пересылку?")
+                    .setMessage("Название чата, отправитель и текст новых уведомлений MAX будут переданы через "+PrizmaCloud.host()+" боту @"+PrizmaCloud.bot()+" в аккаунт "+user+" ("+uid+"). Это касается и личных сообщений. Получатель останется тем же при смене аккаунта. Прежняя привязка будет заменена.")
+                    .setPositiveButton("Включить",(d,w)->{
+                        if(config.getClientUserId()!=uid)return;
+                        PrizmaMaxListener.bind(uid);
+                        if(access&&!PrizmaMaxListener.connected())PrizmaMaxListener.rebind(ctx);
+                        start(ctx);
+                    }).setNegativeButton("Отмена",null).show());
+            }else{
+                items.add("Отправить тест боту");
+                actions.add(()->PrizmaMaxListener.test(account));
+            }
+        }else details+="\nСначала настройте HTTPS-сервер Libre и войдите в аккаунт.";
+        if(PrizmaMaxListener.owner()!=0){
+            items.add("Отключить пересылку");
+            actions.add(()->{PrizmaMaxListener.bind(0);start(ctx);});
         }
-        final boolean access = PrizmaMaxListener.accessGranted(ctx);
-        PrizmaMaxListener.rebind(ctx);
-        new AlertDialog.Builder(ctx)
-                .setTitle("Уведомления из MAX")
-                .setMessage((access ? "" : "1. Разрешите Libre видеть уведомления: в списке включите «Libre: уведомления из MAX». "
-                        + "Libre читает только уведомления MAX и только пока включён этот переключатель.\n\n")
-                        + (access ? "1" : "2") + ". Откройте бота @" + PrizmaCloud.bot() + " и нажмите «Старт» — иначе он не сможет вам писать.\n\n"
-                        + "Сообщения из MAX приходят, пока телефон включён, а на нём стоят MAX и Libre. "
-                        + "На Xiaomi разрешите Libre «Автозапуск», чтобы система её не выгружала. Тексты на сервере не хранятся.")
-                .setPositiveButton(access ? "Открыть бота" : "Дать доступ", (d, w) -> {
-                    if (access) {
-                        openBot(ctx);
-                    } else {
-                        try {
-                            ctx.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                        } catch (Throwable e) {
-                            Toast.makeText(ctx, "Откройте вручную: Настройки → Уведомления → Доступ к уведомлениям", Toast.LENGTH_LONG).show();
-                        }
-                    }
-                })
-                .setNeutralButton(access ? null : "Открыть бота", access ? null : (d, w) -> openBot(ctx))
-                .setNegativeButton("Позже", null)
-                .show();
+        items.add("Обновить статус");
+        actions.add(()->start(ctx));
+        new AlertDialog.Builder(ctx).setTitle("MAX → Telegram").setMessage(details)
+            .setItems(items.toArray(new String[0]),(d,i)->actions.get(i).run())
+            .setNegativeButton("Закрыть",null).show();
     }
 
     private static void openBot(Context ctx) {

@@ -846,6 +846,9 @@ public final class PrizmaCloud {
     }
 
     private static void call(int account, String method, String path, JSONObject json, byte[] raw, String rawType, Utilities.Callback<PrizmaNet.Response> done, boolean retry) {
+        call(account,method,path,json,raw,rawType,done,retry,"/v1/max/forward".equals(path)?PrizmaMaxListener.epoch():0);
+    }
+    private static void call(int account, String method, String path, JSONObject json, byte[] raw, String rawType, Utilities.Callback<PrizmaNet.Response> done, boolean retry,long binding) {
         if (!configured()) {
             done.run(new PrizmaNet.Response(-1, null));
             return;
@@ -872,11 +875,15 @@ public final class PrizmaCloud {
                 } else if ("POST".equals(method)) {
                     body = new byte[0];
                 }
+                if("/v1/max/forward".equals(path) && (binding==0||binding!=PrizmaMaxListener.epoch()||!PrizmaMaxListener.valid(account)||!host.equals(PrizmaCloud.host()))){
+                    AndroidUtilities.runOnUIThread(()->done.run(new PrizmaNet.Response(-1,null)));
+                    return;
+                }
                 PrizmaNet.Response r = PrizmaNet.request(method, host + path, h, body, raw != null ? 60000 : 20000);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (r.code == 401 && retry) {
                         dropToken(account);
-                        call(account, method, path, json, raw, rawType, done, false);
+                        call(account, method, path, json, raw, rawType, done, false,binding);
                     } else {
                         done.run(r);
                     }

@@ -3151,10 +3151,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
-        if (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect) {
-            ActionBarMenuItem blurItem = menu.addItem(10478, R.drawable.msg_blur_linear);
-            blurItem.setOnClickListener(v -> org.telegram.ui.Components.PrizmaScreenBlur.show(getParentActivity()));
-        }
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {
             showSearch(true, false, true);
@@ -3443,7 +3439,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 try {
                     prizmaArchiveHideItem = actionBar.createMenu().addItem(prizma_archive_hide,
                             org.telegram.messenger.PrizmaConfig.archiveHideNames() ? R.drawable.msg_secret : R.drawable.msg_views);
-                    prizmaArchiveHideItem.setContentDescription("Скрывать имена и аватарки");
+                    prizmaArchiveHideItem.setContentDescription(org.telegram.messenger.PrizmaConfig.archiveHideNames() ? "Показать имена и сообщения" : "Скрыть имена и сообщения");
                 } catch (Throwable ignore) {}
             } else if (communityId != 0) {
                 actionBar.setTitle(DialogObject.getName(community));
@@ -3821,6 +3817,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     org.telegram.messenger.PrizmaConfig.setArchiveHideNames(nv);
                     try {
                         if (prizmaArchiveHideItem != null) {
+                            prizmaArchiveHideItem.setContentDescription(nv ? "Показать имена и сообщения" : "Скрыть имена и сообщения");
                             prizmaArchiveHideItem.setIcon(nv ? R.drawable.msg_secret : R.drawable.msg_views);
                         }
                     } catch (Throwable ignore) {}

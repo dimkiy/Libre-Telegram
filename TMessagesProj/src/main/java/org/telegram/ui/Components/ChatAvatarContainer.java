@@ -979,7 +979,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             titleTextView.setRightDrawable2(verifiedDrawable);
             rightDrawableIsScamOrVerified = true;
             rightDrawable2ContentDescription = getString(R.string.AccDescrVerified);
-        } else if (titleTextView.getRightDrawable2() instanceof ScamDrawable) {
+        } else if (parentFragment != null && LibreChannelMark.kind(parentFragment.getCurrentChat()) != 0) {
+            int kind = LibreChannelMark.kind(parentFragment.getCurrentChat());
+            titleTextView.setRightDrawable2(new LibreChannelMark(kind));
+            rightDrawableIsScamOrVerified = true;
+            rightDrawable2ContentDescription = LibreChannelMark.label(kind);
+        } else if (titleTextView.getRightDrawable2() instanceof ScamDrawable || titleTextView.getRightDrawable2() instanceof LibreChannelMark) {
             titleTextView.setRightDrawable2(null);
             rightDrawableIsScamOrVerified = false;
             rightDrawable2ContentDescription = null;

@@ -242,14 +242,6 @@ public class PrizmaConfig {
         done(edit().putBoolean("always_online", v));
     }
 
-    public static boolean maxForward() {
-        return getBool("max_forward", false);
-    }
-
-    public static void setMaxForward(boolean v) {
-        done(edit().putBoolean("max_forward", v));
-    }
-
     public static boolean confirmCalls() {
         return getBool("confirm_calls", true);
     }
@@ -515,8 +507,18 @@ public class PrizmaConfig {
     }
 
     public static String randomFakePhoneNumber() {
+        return randomFakePhoneNumber(8);
+    }
+
+    public static String randomFakePhoneNumber(int length) {
+        int count = Math.max(4, Math.min(length, 8));
         java.util.Random r = new java.util.Random();
-        return "+888 " + (1000 + r.nextInt(9000)) + " " + (1000 + r.nextInt(9000));
+        StringBuilder result = new StringBuilder("+888 ");
+        for (int i = 0; i < count; i++) {
+            if (count > 4 && i == count / 2) result.append(' ');
+            result.append(r.nextInt(10));
+        }
+        return result.toString();
     }
 
     public static String displayPhone(String realDigits) {

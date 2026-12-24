@@ -213,84 +213,116 @@ public class PrizmaStealthSheet {
         root.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(22), AndroidUtilities.dp(22), AndroidUtilities.dp(16));
 
         TextView title = new TextView(context);
-        title.setText("Анонимный номер");
+        title.setText("Номер для профиля");
         title.setTextColor(textColor);
-        title.setTextSize(20);
+        title.setTextSize(21);
         title.setTypeface(AndroidUtilities.bold());
-        root.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 18));
-
-        final TextView numberView = new TextView(context);
-        numberView.setText(PrizmaConfig.fakePhoneNumber());
-        numberView.setTextColor(textColor);
-        numberView.setTextSize(30);
-        numberView.setTypeface(AndroidUtilities.bold());
-        numberView.setLetterSpacing(0.04f);
-        root.addView(numberView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 10));
+        root.addView(title);
 
         TextView hint = new TextView(context);
-        hint.setText("Крути, пока не понравится, и нажми «Выбрать».");
+        hint.setText("Выберите длину и крутите до понравившегося варианта. Это маска только на вашем устройстве. Номер Telegram не изменится.");
         hint.setTextColor(grayColor);
-        hint.setTextSize(13);
         hint.setGravity(Gravity.CENTER);
-        root.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 22));
-
-        LinearLayout buttons = new LinearLayout(context);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-
-        final TextView rollBtn = rollerButton(context, "Крутить", false);
-        final TextView chooseBtn = rollerButton(context, "Выбрать", true);
-        buttons.addView(rollBtn, LayoutHelper.createLinear(0, 48, 1f, 0, 0, 5, 0));
-        buttons.addView(chooseBtn, LayoutHelper.createLinear(0, 48, 1f, 5, 0, 0, 0));
-        root.addView(buttons, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        hint.setTextSize(14);
+        root.addView(hint, LayoutHelper.createLinear(-1, -2, 0, 8, 0, 12));
 
         final BottomSheet[] ref = new BottomSheet[1];
-        final String[] current = {PrizmaConfig.fakePhoneNumber()};
-        final boolean[] spinning = {false};
-
         final int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
-        rollBtn.setOnClickListener(v -> {
-            if (spinning[0]) return;
-            spinning[0] = true;
-            rollBtn.setAlpha(0.6f);
-            final int totalSteps = 26;
-            final int[] step = {0};
-            final String[] fin = {PrizmaConfig.randomFakePhoneNumber()};
-            final Runnable[] tick = new Runnable[1];
-            tick[0] = () -> {
-                boolean done = step[0] >= totalSteps;
-                String s = done ? fin[0] : PrizmaConfig.randomFakePhoneNumber();
-                numberView.animate().cancel();
-                numberView.setText(s);
-                numberView.setTranslationY(-AndroidUtilities.dp(14));
-                numberView.setAlpha(0.35f);
-                numberView.animate().translationY(0f).alpha(1f)
-                        .setDuration(done ? 260 : 70)
-                        .setInterpolator(done ? PrizmaMotion.curve(PrizmaMotion.POP) : PrizmaMotion.curve(PrizmaMotion.FADE))
-                        .start();
-                if (step[0] % 5 == 0) {
-                    try { numberView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
-                }
-                if (done) {
-                    current[0] = fin[0];
-                    spinning[0] = false;
-                    rollBtn.setAlpha(1f);
-                    numberView.setTextColor(accent);
-                    numberView.setScaleX(0.9f); numberView.setScaleY(0.9f);
-                    numberView.animate().scaleX(1f).scaleY(1f).setDuration(300)
-                            .setInterpolator(PrizmaMotion.curve(PrizmaMotion.POP)).start();
-                    AndroidUtilities.runOnUIThread(() -> numberView.setTextColor(textColor), 550);
-                    try { numberView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Throwable ignore) {}
-                    return;
-                }
-                long delay = 40 + (long) (step[0] * step[0] * 0.9f);
-                step[0]++;
-                AndroidUtilities.runOnUIThread(tick[0], delay);
-            };
-            AndroidUtilities.runOnUIThread(tick[0], 30);
+        final String[] current = {PrizmaConfig.fakePhoneNumber()};
+        final int[] digits = {Math.max(4, Math.min(8, current[0].replace(" ", "").length()-4))};
+        TextView reel = rollerButton(context, current[0], false);
+        reel.setTextDirection(View.TEXT_DIRECTION_LTR);
+        reel.setTextSize(24);
+        reel.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        reel.setSingleLine();
+        if (android.os.Build.VERSION.SDK_INT >= 26) reel.setAutoSizeTextTypeUniformWithConfiguration(14, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        reel.setBackground(PrizmaShape.fill(Theme.multAlpha(accent,.12f), AndroidUtilities.dp(20)));
+        reel.setTextColor(accent);
+        root.addView(reel, LayoutHelper.createLinear(-1, 86, 0, 6, 0, 8));
+        TextView caption = new TextView(context);
+        caption.setText("Количество цифр после +888");
+        caption.setTextColor(grayColor);
+        root.addView(caption);
+        LinearLayout choices = new LinearLayout(context);
+        root.addView(choices,LayoutHelper.createLinear(-1,48,0,6,0,6));
+        TextView more = rollerButton(context, "Крутить рулетку", false);
+        root.addView(more, LayoutHelper.createLinear(-1, 48, 0, 6, 0, 8));
+        TextView chooseBtn = rollerButton(context, "Применить номер", true);
+        root.addView(chooseBtn, LayoutHelper.createLinear(-1, 50));
+        android.animation.ValueAnimator roll = android.animation.ValueAnimator.ofInt(0, 12);
+        roll.setDuration(460);
+        roll.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        int[] previous = {-1};
+        roll.addUpdateListener(a -> {
+            int step = (Integer)a.getAnimatedValue();
+            if (step == previous[0]) return;
+            previous[0] = step;
+            reel.setText(step == 12 ? current[0] : PrizmaConfig.randomFakePhoneNumber(digits[0]));
+            reel.setTranslationY(AndroidUtilities.dp(4)*(1-a.getAnimatedFraction()));
         });
-
+        roll.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){
+                reel.setText(current[0]);
+                reel.setTranslationY(0);
+                chooseBtn.setEnabled(true);
+                chooseBtn.setAlpha(1);
+                reel.announceForAccessibility(current[0]);
+            }
+        });
+        Runnable spin = () -> {
+            roll.cancel();
+            previous[0]=-1;
+            String old=current[0];
+            do { current[0]=PrizmaConfig.randomFakePhoneNumber(digits[0]); } while(old.equals(current[0]));
+            if(PrizmaConfig.liteMode() || (android.os.Build.VERSION.SDK_INT>=26 && !android.animation.ValueAnimator.areAnimatorsEnabled())){
+                reel.setText(current[0]);
+                return;
+            }
+            chooseBtn.setEnabled(false);
+            chooseBtn.setAlpha(.55f);
+            roll.start();
+        };
+        more.setOnClickListener(v -> spin.run());
+        PrizmaMotion.pressable(more);
+        PrizmaMotion.pressable(chooseBtn);
+        Runnable mark = () -> {
+            for(int i=0;i<choices.getChildCount();i++){
+                TextView chip=(TextView)choices.getChildAt(i);
+                boolean selected=digits[0]==i+4;
+                chip.setSelected(selected);
+                chip.setBackground(PrizmaShape.fill(selected?accent:Theme.multAlpha(textColor,.06f),AndroidUtilities.dp(12)));
+                chip.setTextColor(selected?0xffffffff:textColor);
+            }
+        };
+        for(int n=4;n<=8;n++){
+            final int len=n;
+            TextView chip=rollerButton(context,String.valueOf(n),false);
+            choices.addView(chip, LayoutHelper.createLinear(0,48,1f,3,0,3,0));
+            chip.setOnClickListener(v->{digits[0]=len;mark.run();spin.run();});
+            PrizmaMotion.pressable(chip);
+        }
+        mark.run();
+        TextView restore = rollerButton(context,"Вернуть сохранённый вариант",false);
+        restore.setOnClickListener(v->{
+            roll.cancel();
+            current[0]=PrizmaConfig.fakePhoneNumber();
+            digits[0]=current[0].replace(" ","").length()-4;
+            reel.setText(current[0]);
+            mark.run();
+        });
+        root.addView(restore, LayoutHelper.createLinear(-1,48,0,8,0,0));
+        if (PrizmaConfig.fakePhone()) {
+            TextView reset = rollerButton(context, "Показывать настоящий номер", false);
+            reset.setOnClickListener(v -> {
+                PrizmaConfig.setFakePhone(false);
+                org.telegram.messenger.NotificationCenter.getInstance(org.telegram.messenger.UserConfig.selectedAccount)
+                        .postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces,
+                                org.telegram.messenger.MessagesController.UPDATE_MASK_NAME);
+                ref[0].dismiss();
+            });
+            root.addView(reset, LayoutHelper.createLinear(-1, 48, 0, 8, 0, 0));
+        }
         chooseBtn.setOnClickListener(v -> {
-            if (spinning[0]) return;
             PrizmaConfig.setFakePhoneNumber(current[0]);
             PrizmaConfig.setFakePhone(true);
             try {
@@ -304,8 +336,11 @@ public class PrizmaStealthSheet {
         });
 
         BottomSheet.Builder b = new BottomSheet.Builder(context);
-        b.setCustomView(root);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.addView(root);
+        b.setCustomView(scroll);
         ref[0] = b.create();
+        ref[0].setOnDismissListener(d -> roll.cancel());
         try { ref[0].fixNavigationBar(Theme.getColor(Theme.key_windowBackgroundWhite)); } catch (Throwable ignore) {}
         ref[0].show();
     }

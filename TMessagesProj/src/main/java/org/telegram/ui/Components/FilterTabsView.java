@@ -179,6 +179,7 @@ public class FilterTabsView extends FrameLayout {
     }
 
     private static final float TAB_PADDING_WIDTH = 24;
+    private final android.graphics.Paint libreMark = new android.graphics.Paint(1);
     private static final float TAB_INTERNAL_PADDING = 12.5f;
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
 
@@ -495,7 +496,7 @@ public class FilterTabsView extends FrameLayout {
                     float s = animateCounterEnter ? changeProgress : 1f - changeProgress;
                     canvas.scale(s, s, rect.centerX(), rect.centerY());
                 }
-                canvas.drawRoundRect(rect, 11.5f * AndroidUtilities.density, 11.5f * AndroidUtilities.density, counterPaint);
+                canvas.drawRoundRect(rect, dp(7), dp(7), counterPaint);
 
                 if (animateCounterReplace) {
                     float y = countTop;
@@ -927,7 +928,7 @@ public class FilterTabsView extends FrameLayout {
         deletePaint.setStrokeWidth(dp(1.5f));
 
         selectorDrawable = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, null);
-        float rad = AndroidUtilities.dpf2(14);
+        float rad = AndroidUtilities.dpf2(10);
         selectorDrawable.setCornerRadii(new float[]{rad, rad, rad, rad, rad, rad, rad, rad});
         selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
 
@@ -1648,8 +1649,14 @@ public class FilterTabsView extends FrameLayout {
 
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
             selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
+            selectorDrawable.setAlpha((int)(48 * listView.getAlpha()));
             selectorDrawable.draw(canvas);
+            android.graphics.Rect bounds = selectorDrawable.getBounds();
+            float cx = bounds.exactCenterX();
+            float half = Math.min(dp(15), bounds.width() * .18f);
+            libreMark.setColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+            libreMark.setAlpha((int)(224 * listView.getAlpha()));
+            canvas.drawRoundRect(cx-half, bounds.bottom-dp(2), cx+half, bounds.bottom, dp(1), dp(1), libreMark);
             canvas.restore();
         }
     }

@@ -459,7 +459,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private boolean prizmaHideArchive() {
         try {
-            return org.telegram.messenger.PrizmaConfig.archiveHideNames() || org.telegram.ui.Components.PrizmaArchiveLock.isLocked();
+            return org.telegram.messenger.PrizmaConfig.archiveHideNames();
         } catch (Throwable e) {
             return false;
         }
@@ -698,6 +698,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int mentionWidth;
     private StaticLayout mentionLayout;
 
+    private org.telegram.ui.Components.LibreChannelMark libreMark;
     private boolean drawVerified;
     private boolean drawBotVerified;
     private boolean drawPremium;
@@ -1366,6 +1367,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         boolean checkMessage = true;
 
         drawNameLock = false;
+        libreMark = null;
         drawVerified = false;
         drawBotVerified = false;
         drawPremium = false;
@@ -1561,6 +1563,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else if (chat.fake) {
                             drawScam = 2;
                             Theme.dialogs_fakeDrawable.checkText();
+                        } else if (!forbidVerified && !chat.verified && org.telegram.ui.Components.LibreChannelMark.kind(chat)!=0) {
+                            drawVerified = true;
+                            libreMark = new org.telegram.ui.Components.LibreChannelMark(org.telegram.ui.Components.LibreChannelMark.kind(chat));
                         } else if (DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0) {
                             drawPremium = true;
                             nameLayoutEllipsizeByGradient = true;
@@ -3908,18 +3913,21 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
 
-        if (currentDialogFolderId == 0 && currentDialogId != 0) {
-            int prizmaColor = org.telegram.ui.Components.PrizmaDialogColors.color(currentDialogId);
-            if (prizmaColor != 0) {
-                if (prizmaStripePaint == null) {
-                    prizmaStripePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                }
-                prizmaStripePaint.setColor(prizmaColor);
-                float sw = AndroidUtilities.dp(4);
-                float sh = getMeasuredHeight() * 0.56f;
-                float top = (getMeasuredHeight() - sh) / 2f;
-                float left = AndroidUtilities.dp(2.5f);
-                canvas.drawRoundRect(left, top, left + sw, top + sh, sw / 2f, sw / 2f, prizmaStripePaint);
+        if (isDialogCell && !isTopic && currentDialogId != 0 && currentDialogFolderId == 0) {
+            if (prizmaStripePaint == null) prizmaStripePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            int labelColor = org.telegram.ui.Components.PrizmaDialogColors.color(currentDialogId);
+            boolean pinned = getIsPinned() || drawPinBackground;
+            int accent = labelColor != 0 ? labelColor : Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+            int ink = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            float radius = dp(20), inset = dp(5);
+            float bottom = getMeasuredHeight() - dp(2);
+            prizmaStripePaint.setColor(Theme.multAlpha(pinned ? accent : ink, pinned ? .105f : .045f));
+            canvas.drawRoundRect(inset, dp(2), getMeasuredWidth()-inset, bottom, radius, radius, prizmaStripePaint);
+            if (labelColor != 0 || pinned) {
+                prizmaStripePaint.setColor(accent);
+                float x = LocaleController.isRTL ? getMeasuredWidth()-inset : inset;
+                float mid = getMeasuredHeight() * .5f;
+                canvas.drawRoundRect(x-dp(1.5f), mid-dp(10), x+dp(1.5f), mid+dp(10), dp(2), dp(2), prizmaStripePaint);
             }
         }
 
@@ -4621,10 +4629,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     y -= dp(9);
                 }
+                if (libreMark != null) {
+                    setDrawableBounds(libreMark, nameMuteLeft - dp(1), y);
+                    libreMark.draw(canvas);
+                } else {
                 setDrawableBounds(Theme.dialogs_verifiedDrawable, nameMuteLeft - dp(1), y);
                 setDrawableBounds(Theme.dialogs_verifiedCheckDrawable, nameMuteLeft - dp(1), y);
                 Theme.dialogs_verifiedDrawable.draw(canvas);
                 Theme.dialogs_verifiedCheckDrawable.draw(canvas);
+                }
             } else if (drawPremium) {
                 int y = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f);
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
@@ -4972,7 +4985,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             float y = getMeasuredHeight() * .5f;
             canvas.drawRoundRect(x, y - dp(13), x + dp(3), y + dp(13), dp(2), dp(2), libreMarker);
         }
-        if (useSeparator) {
+        if (useSeparator && (!isDialogCell || isTopic || currentDialogFolderId != 0)) {
             int left;
             if (fullSeparator || currentDialogFolderId != 0 && archiveHidden && !fullSeparator2 || fullSeparator2 && !archiveHidden) {
                 left = 0;
@@ -5740,7 +5753,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
         if (drawVerified) {
-            sb.append(getString(R.string.AccDescrVerified));
+            sb.append(libreMark==null ? getString(R.string.AccDescrVerified) : org.telegram.ui.Components.LibreChannelMark.label(org.telegram.ui.Components.LibreChannelMark.kind(chat)));
             sb.append(". ");
         }
         if (dialogMuted) {

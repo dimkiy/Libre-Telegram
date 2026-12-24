@@ -12972,6 +12972,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (chat.scam || chat.fake) {
                     nameTextView.setRightDrawable2(getScamDrawable(chat.scam ? 0 : 1));
                     nameTextViewRightDrawableContentDescription = LocaleController.getString(R.string.ScamMessage);
+                } else if (!chat.verified && org.telegram.ui.Components.LibreChannelMark.kind(chat)!=0) {
+                    int kind = org.telegram.ui.Components.LibreChannelMark.kind(chat);
+                    nameTextView.setRightDrawable2(new org.telegram.ui.Components.LibreChannelMark(kind));
+                    nameTextViewRightDrawable2ContentDescription = org.telegram.ui.Components.LibreChannelMark.label(kind);
+                    nameTextView.setOnLongClickListener(v -> {
+                        android.widget.Toast.makeText(v.getContext(), org.telegram.ui.Components.LibreChannelMark.label(kind), android.widget.Toast.LENGTH_SHORT).show();
+                        return true;
+                    });
                 } else if (chat.verified) {
                     nameTextView.setRightDrawable2(getVerifiedCrossfadeDrawable());
                     nameTextViewRightDrawableContentDescription = LocaleController.getString(R.string.AccDescrVerified);

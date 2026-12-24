@@ -8794,6 +8794,9 @@ public class Theme {
         if(key==key_chat_inBubble || key==key_chat_outBubble){
             LibreRules chat=LibreRules.get(LibreRules.CHAT);
             if(chat!=null)return androidx.core.graphics.ColorUtils.blendARGB(raw,key==key_chat_inBubble?chat.incoming:chat.outgoing,.36f);
+            // Keep theme luminance and let explicit plugin colors take precedence.
+            raw = androidx.core.graphics.ColorUtils.blendARGB(raw, key == key_chat_inBubble ? 0xff818cf8 : 0xff29c8b5,
+                    key == key_chat_inBubble ? .055f : .10f);
         }
         LibreRules custom=LibreRules.get(LibreRules.THEME);
         if (custom==null && librePalette <= 0) return raw;

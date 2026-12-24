@@ -73,7 +73,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
     private static final String[] NAMES = {"Режим призрака", "Защита", "Оформление", "Профиль Libre", "Музыка", "Прочее"};
     private static final String[] BLURBS = {
             "Что о вас видят другие",
-            "Архив, контакты и очистка следов",
+            "Номер +888, архив и контакты",
             "Иконка, подарки и фон чатов",
             "Сервер, стена, клан, копия",
             "Плеер, плейлисты, эфир",
@@ -328,12 +328,9 @@ public class PrizmaSettingsActivity extends BaseFragment {
             R.drawable.libre_pref_music,R.drawable.libre_pref_more};
         icon.setImageResource(glyphs[order]);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        int tint=order>=2?SEEDS[order-2]:order==0?0xff487bea:0xff8555d8;
-        icon.setBackground(PrizmaShape.fill(androidx.core.graphics.ColorUtils.blendARGB(tint,0xff171536,.26f),AndroidUtilities.dp(12)));
-        int inset=AndroidUtilities.dp(7);
-        icon.setPadding(inset,inset,inset,inset);
-        icon.setColorFilter(0xffffffff);
-        item.addView(icon,LayoutHelper.createLinear(36,36));
+        icon.setColorFilter(textColor, android.graphics.PorterDuff.Mode.SRC_IN);
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        item.addView(icon,LayoutHelper.createLinear(30,30));
         TextView name=new TextView(c);
         name.setText(title);
         name.setTextSize(16);
@@ -547,11 +544,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
 
         toggle(GUARD, "Не беспокоить", "Глушить все уведомления Telegram на этом телефоне", PrizmaConfig::dnd, PrizmaConfig::setDnd);
         toggle(GUARD, "Сохранять из защищённых", "Скачивание, пересылка и копирование везде", PrizmaConfig::allowSaveRestricted, PrizmaConfig::setAllowSaveRestricted);
-        toggle(GUARD, "Анонимный номер +888", "Показывать ваш номер как анонимный (только у вас)", PrizmaConfig::fakePhone, v -> {
-            PrizmaConfig.setFakePhone(v);
-            NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
-        });
-        action(GUARD, "Выбрать +888 номер", "Крутите, пока не понравится", () -> PrizmaStealthSheet.showPhoneRoller(ctx));
+        action(GUARD, "Выбрать анонимный номер +888", "Только на этом устройстве · выбрать или отключить", () -> PrizmaStealthSheet.showPhoneRoller(ctx));
         action(GUARD, "Пароль на архив", PrizmaArchiveLock.isLocked() ? "Включён. Нажмите, чтобы отключить" : "Открывать архив только по PIN", () -> {
             if (PrizmaArchiveLock.isLocked()) {
                 PrizmaArchiveLock.verify(ctx, () -> {
@@ -617,10 +610,7 @@ public class PrizmaSettingsActivity extends BaseFragment {
         action(SOCIAL, "Мой клан", PrizmaClans.mine(acc) != null ? "Участники и приглашения" : "Создать свой клан с тегом", () -> PrizmaClanSheet.show(this, acc, UserConfig.getInstance(acc).getClientUserId(), null));
         action(SOCIAL, "Облачная копия Libre", "Настройки, темы и плейлисты вернутся на новом телефоне", () -> PrizmaBackup.show(ctx));
         action(SOCIAL, "Что сервер знает обо мне", "Всё, что хранится о вас, и выгрузка", () -> PrizmaBackup.showWhatServerKnows(ctx));
-        toggle(SOCIAL, "Уведомления из MAX", "Сообщения из всех чатов MAX приходят от бота Libre в Telegram", PrizmaConfig::maxForward, on -> {
-            PrizmaConfig.setMaxForward(on);
-            if (on) PrizmaMaxSetup.start(ctx);
-        });
+        action(SOCIAL, "Уведомления из MAX", "Подключение, получатель и проверка доставки", () -> PrizmaMaxSetup.start(ctx));
         action(SOCIAL, "Сервер Libre", PrizmaCloudSetup.status(), () -> PrizmaCloudSetup.show(ctx));
 
         action(MUSIC, "Итоги прослушивания", "Время, треки и исполнители за месяц, год и всё время", () -> org.telegram.ui.Components.PrizmaListeningSheet.show(ctx, acc));
