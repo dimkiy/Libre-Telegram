@@ -7759,6 +7759,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (view instanceof SharedDocumentCell) {
                     SharedDocumentCell cell = (SharedDocumentCell) view;
                     TLRPC.Document document = message.getDocument();
+                    if (!cell.isLoaded() && !cell.isLoading() && org.telegram.ui.LibreAttachment.open(profileActivity, message, null)) return;
                     if (cell.isLoaded()) {
                         if (message.canPreviewDocument()) {
                             PhotoViewer.getInstance().setParentActivity(profileActivity);
@@ -7772,7 +7773,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             return;
                         }
-                        AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity);
+                        if (!org.telegram.ui.LibreAttachment.open(profileActivity, message, () -> AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity))) {
+                            AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity);
+                        }
                     } else if (!cell.isLoading()) {
                         MessageObject messageObject = cell.getMessage();
                         messageObject.putInDownloadsStore = true;

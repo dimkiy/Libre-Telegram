@@ -1142,6 +1142,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
             if (view instanceof SharedDocumentCell) {
                 SharedDocumentCell cell = (SharedDocumentCell) view;
                 TLRPC.Document document = message.getDocument();
+                if (!cell.isLoaded() && !cell.isLoading() && org.telegram.ui.LibreAttachment.open(parentFragment, message, null)) return;
                 if (cell.isLoaded()) {
                     if (message.canPreviewDocument()) {
                         PhotoViewer.getInstance().setParentActivity(parentFragment);
@@ -1159,7 +1160,9 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                         }
                         return;
                     }
-                    AndroidUtilities.openDocument(message, parentActivity, parentFragment);
+                    if (!org.telegram.ui.LibreAttachment.open(parentFragment, message, () -> AndroidUtilities.openDocument(message, parentActivity, parentFragment))) {
+                        AndroidUtilities.openDocument(message, parentActivity, parentFragment);
+                    }
                 } else if (!cell.isLoading()) {
                     MessageObject messageObject = cell.getMessage();
                     messageObject.putInDownloadsStore = true;

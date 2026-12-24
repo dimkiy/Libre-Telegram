@@ -1253,6 +1253,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_FORWARD = 2;
     public final static int OPTION_COPY = 3;
     public final static int OPTION_SAVE_TO_GALLERY = 4;
+    private static final int OPTION_LIBRE_PLUGIN = 9802;
     public final static int OPTION_APPLY_LOCALIZATION_OR_THEME = 5;
     public final static int OPTION_SHARE = 6;
     public final static int OPTION_SAVE_TO_GALLERY2 = 7;
@@ -32787,6 +32788,11 @@ public class ChatActivity extends BaseFragment implements
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
+                if (!message.isEphemeral() && LibreAttachment.eligible(message)) {
+                    items.add("Открыть как плагин");
+                    options.add(OPTION_LIBRE_PLUGIN);
+                    icons.add(R.drawable.msg_settings);
+                }
             }
 
             if (selectedObject != null && selectedObject.isHiddenSensitive() && !selectedObject.isMediaSpoilersRevealed) {
@@ -35313,6 +35319,12 @@ public class ChatActivity extends BaseFragment implements
                     if (getParentActivity() != null) {
                         BulletinFactory.of(this).createDownloadBulletin(selectedObject.isLivePhoto() ? BulletinFactory.FileType.LIVEPHOTO : (selectedObject.isVideo() ? BulletinFactory.FileType.VIDEO : BulletinFactory.FileType.PHOTO), themeDelegate).show();
                     }
+                }
+                break;
+            }
+            case OPTION_LIBRE_PLUGIN: {
+                if (LibreAttachment.eligible(selectedObject)) {
+                    presentFragment(LibreExtensionsActivity.fromChat(selectedObject));
                 }
                 break;
             }
@@ -43421,8 +43433,22 @@ public class ChatActivity extends BaseFragment implements
         }
 
         @Override
+        public boolean openLibrePlugin(MessageObject message) {
+            return LibreAttachment.open(ChatActivity.this, message, null);
+        }
+
+        @Override
         public void didPressImage(ChatMessageCell cell, float x, float y, boolean fullPreview) {
             MessageObject message = cell.getMessageObject();
+            if (message != null && message.type == MessageObject.TYPE_FILE
+                    && LibreAttachment.open(ChatActivity.this, message, () -> {
+                        if (cell.getMessageObject() == message) openTappedMedia(cell, x, y, fullPreview, message);
+                        else AndroidUtilities.openForView(message, getParentActivity(), themeDelegate, false);
+                    })) return;
+            openTappedMedia(cell, x, y, fullPreview, message);
+        }
+
+        private void openTappedMedia(ChatMessageCell cell, float x, float y, boolean fullPreview, MessageObject message) {
             if (message.type == MessageObject.TYPE_STORY) {
                 if (message.messageOwner.media.storyItem != null && !(message.messageOwner.media.storyItem instanceof TL_stories.TL_storyItemDeleted)) {
                     TL_stories.StoryItem storyItem = message.messageOwner.media.storyItem;

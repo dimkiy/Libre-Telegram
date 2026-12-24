@@ -662,6 +662,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Browser.openUrl(cell.getContext(), url);
         }
 
+        default boolean openLibrePlugin(MessageObject message) {
+            return false;
+        }
+
         default void didPressImage(ChatMessageCell cell, float x, float y, boolean fullPreview) {
         }
 
@@ -3409,6 +3413,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         } else {
             if (event.getAction() == MotionEvent.ACTION_UP) {
+                // Intercept an explicit tap only. Keep the cancel icon and spoiler reveal intact.
+                if (documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && delegate != null
+                        && ((buttonState == 0 && (buttonPressed == 1 || imagePressed))
+                            || (buttonState == 1 && imagePressed))
+                        && delegate.openLibrePlugin(currentMessageObject)) {
+                    buttonPressed = 0;
+                    imagePressed = false;
+                    playSoundEffect(SoundEffectConstants.CLICK);
+                    invalidate();
+                    return true;
+                }
                 if (videoButtonPressed == 1) {
                     videoButtonPressed = 0;
                     playSoundEffect(SoundEffectConstants.CLICK);

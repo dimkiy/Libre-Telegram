@@ -195,7 +195,7 @@ public final class LibreRules {
                     LibreRules r=new LibrePlugin(p.getString(id,"")).rules;
                     r.id=id;
                     for(int i=0;i<KEYS.length;i++)if(r.requested[i]&&allowed(p,id,i))s.rules[i]=r;
-                    if(allowed(p,id,MENU)||allowed(p,id,EVENTS))s.list.add(r);
+                    if(allowed(p,id,MENU)||(allowed(p,id,SCREEN)&&allowed(p,id,EVENTS)))s.list.add(r);
                 }catch(Exception | StackOverflowError ignored){}
             }
         }
@@ -230,7 +230,7 @@ public final class LibreRules {
         ArrayList<LibreRules> out=new ArrayList<>();
         if(s.account==account&&s.uid==UserConfig.getInstance(account).getClientUserId()){
             SharedPreferences p=LibrePlugin.prefs(account);
-            for(LibreRules r:s.list)if(r.requested[cap]&&allowed(p,r.id,cap)&&(cap==EVENTS||out.size()<6))out.add(r);
+            for(LibreRules r:s.list)if(r.requested[cap]&&(cap!=EVENTS||allowed(p,r.id,SCREEN))&&allowed(p,r.id,cap)&&(cap==EVENTS||out.size()<6))out.add(r);
         }
         return out;
     }

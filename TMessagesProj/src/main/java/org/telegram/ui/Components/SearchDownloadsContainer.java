@@ -138,6 +138,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                 SharedDocumentCell cell = ((Cell) view).sharedDocumentCell;
                 MessageObject message = cell.getMessage();
                 TLRPC.Document document = message.getDocument();
+                if (!cell.isLoaded() && !cell.isLoading() && org.telegram.ui.LibreAttachment.open(parentFragment, message, null)) return;
                 if (cell.isLoaded()) {
                     if (message.isRoundVideo() || message.isVoice()) {
                         MediaController.getInstance().playMessage(message);
@@ -164,7 +165,9 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                         PhotoViewer.getInstance().openPhoto(documents, 0, 0, 0, 0, new PhotoViewer.EmptyPhotoViewerProvider());
                         return;
                     }
-                    AndroidUtilities.openDocument(message, parentActivity, parentFragment);
+                    if (!org.telegram.ui.LibreAttachment.open(parentFragment, message, () -> AndroidUtilities.openDocument(message, parentActivity, parentFragment))) {
+                        AndroidUtilities.openDocument(message, parentActivity, parentFragment);
+                    }
                 } else if (!cell.isLoading()) {
                     messageObject.putInDownloadsStore = true;
                     AccountInstance.getInstance(UserConfig.selectedAccount).getFileLoader().loadFile(document, messageObject, FileLoader.PRIORITY_LOW, 0);
