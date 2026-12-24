@@ -1719,10 +1719,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                     currentPlayingMessageObject.audioProgressSec = (int) (lastProgress / 1000);
                                     float fade = 1f;
                                     int fadeMs = PrizmaConfig.fadeSeconds() * 1000;
-                                    if (fadeMs > 0 && audioPlayer != null && currentPlayingMessageObject.isMusic() && duration > fadeMs * 3L) {
-                                        fade = Math.max(0.08f, Math.min(1f, Math.min(progress / (float) fadeMs, (duration - progress) / (float) fadeMs)));
+                                    if (fadeMs > 0 && audioPlayer != null && currentPlayingMessageObject.isMusic() && duration > 0) {
+                                        fadeMs=(int)Math.max(1,Math.min(fadeMs,duration/3));
+                                        fade = Math.max(0f, Math.min(1f, Math.min(progress / (float) fadeMs, (duration - progress) / (float) fadeMs)));
                                     }
-                                    if (Math.abs(fade - prizmaFade) > 0.01f) {
+                                    if (Math.abs(fade - prizmaFade) > 0.001f || fade==1f && prizmaFade!=1f) {
                                         prizmaFade = fade;
                                         setPlayerVolume();
                                     }
@@ -2570,38 +2571,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioVolumeAnimator.cancel();
             }
 
-            if (!CastSync.isActive() && audioPlayer.isPlaying() && playingMessageObject != null && !playingMessageObject.isVoice()) {
-                VideoPlayer playerFinal = audioPlayer;
-                ValueAnimator valueAnimator = ValueAnimator.ofFloat(audioVolume, 0);
-                valueAnimator.addUpdateListener(valueAnimator1 -> {
-                    float volume;
-                    if (audioFocus != AUDIO_NO_FOCUS_CAN_DUCK) {
-                        volume = VOLUME_NORMAL;
-                    } else {
-                        volume = VOLUME_DUCK;
-                    }
-                    playerFinal.setVolume(volume * (float) valueAnimator1.getAnimatedValue());
-                });
-                valueAnimator.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        try {
-                            playerFinal.releasePlayer(true);
-                        } catch (Exception e) {
-                            FileLog.e(e);
-                        }
-                    }
-                });
-                valueAnimator.setDuration(300);
-                valueAnimator.start();
-            } else {
-                try {
-                    audioPlayer.releasePlayer(true);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
+            // Finish the outgoing session before transferring focus or audio effects.
+            VideoPlayer outgoing = audioPlayer;
             audioPlayer = null;
+            try {
+                outgoing.setVolume(0f);
+                outgoing.pause();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            try {
+                outgoing.releasePlayer(true);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
             Theme.unrefAudioVisualizeDrawable(playingMessageObject);
         } else if (videoPlayer != null) {
             hideRoundFrame();
@@ -4159,9 +4142,18 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         } else {
             closeRoundPip();
             try {
+                if(audioVolumeAnimator!=null){
+                    audioVolumeAnimator.removeAllListeners();
+                    audioVolumeAnimator.removeAllUpdateListeners();
+                    audioVolumeAnimator.cancel();
+                    audioVolumeAnimator=null;
+                }
+                audioVolume=messageObject.isMusic()?0f:1f;
+                prizmaFade = 1f;
                 audioPlayer = new VideoPlayer();
                 int tag = ++playerNum;
                 audioPlayer.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
+                    private boolean startPending=messageObject.isMusic();
                     @Override
                     public void onStateChanged(boolean playWhenReady, int playbackState) {
                         if (tag != playerNum) {
@@ -4169,6 +4161,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         }
                         if (playbackState == ExoPlayer.STATE_READY && audioPlayer != null && !messageObject.isVoice()) {
                             prizmaAttachEqualizer(tag, 0);
+                            if(startPending && playWhenReady){
+                                startPending=false;
+                                final VideoPlayer incoming=audioPlayer;
+                                final long start=android.os.SystemClock.uptimeMillis();
+                                AndroidUtilities.runOnUIThread(new Runnable(){
+                                    @Override public void run(){
+                                        if(tag!=playerNum || audioPlayer!=incoming || audioVolumeAnimator!=null)return;
+                                        float t=Math.min(1f,(android.os.SystemClock.uptimeMillis()-start)/320f);
+                                        audioVolume=t*t*(3f-2f*t);
+                                        setPlayerVolume();
+                                        if(t<1f)AndroidUtilities.runOnUIThread(this,16);
+                                    }
+                                });
+                            }
                         }
                         if (playbackState == ExoPlayer.STATE_ENDED || (playbackState == ExoPlayer.STATE_IDLE || playbackState == ExoPlayer.STATE_BUFFERING) && playWhenReady && messageObject.audioProgress >= 0.999f) {
                             messageObject.audioProgress = 1f;
@@ -4313,20 +4319,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     } catch (Throwable ignore) {
                     }
                 }
+                setPlayerVolume();
                 audioPlayer.play();
-                if (!messageObject.isVoice()) {
-                    if (audioVolumeAnimator != null) {
-                        audioVolumeAnimator.removeAllListeners();
-                        audioVolumeAnimator.cancel();
-                    }
-                    audioVolumeAnimator = ValueAnimator.ofFloat(audioVolume, 1f);
-                    audioVolumeAnimator.addUpdateListener(audioVolumeUpdateListener);
-                    audioVolumeAnimator.setDuration(300);
-                    audioVolumeAnimator.start();
-                } else {
-                    audioVolume = 1f;
-                    setPlayerVolume();
-                }
             } catch (Exception e) {
                 FileLog.e(e);
                 NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject != null ? playingMessageObject.getId() : 0);
@@ -4622,7 +4616,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         audioVolumeAnimator.removeAllUpdateListeners();
                         audioVolumeAnimator.cancel();
                     }
-                    audioVolumeAnimator = ValueAnimator.ofFloat(1f, 0);
+                    audioVolumeAnimator = ValueAnimator.ofFloat(audioVolume, 0);
                     audioVolumeAnimator.addUpdateListener(audioVolumeUpdateListener);
                     audioVolumeAnimator.setDuration(300);
                     audioVolumeAnimator.addListener(new AnimatorListenerAdapter() {

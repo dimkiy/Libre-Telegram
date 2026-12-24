@@ -456,9 +456,7 @@ public class VideoPlayerSeekBar {
             drawProgressBar(canvas, rect, strokePaint);
         }
         setPaintColor(ColorUtils.blendARGB(progressColor, smallLineColor, transitionProgress), 1f);
-        if (!drawWavy(canvas)) {
-            drawProgressBar(canvas, rect, paint);
-        }
+        drawProgressBar(canvas, rect, paint);
 
         // circle
         setPaintColor(ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress), 1f - transitionProgress);
@@ -467,37 +465,20 @@ public class VideoPlayerSeekBar {
         drawTimestampLabel(canvas);
     }
 
-    private Path wavyPath;
-
-    private boolean drawWavy(Canvas canvas) {
-        float length = rect.width();
-        if (transitionProgress > 0f || timestamps != null && !timestamps.isEmpty() || length < AndroidUtilities.dp(10) || !org.telegram.messenger.PrizmaConfig.beatEffects()) {
-            return false;
+    // Anchor bars to the timeline, including the cached and unplayed portions.
+    private void drawLibreBars(Canvas canvas, RectF area, Paint brush) {
+        float pitch = AndroidUtilities.dpf2(4);
+        float radius = AndroidUtilities.dpf2(1.15f);
+        float origin = horizontalPadding + thumbWidth / 2f;
+        int first = Math.max(0, (int)((area.left-origin)/pitch));
+        canvas.save();
+        canvas.clipRect(area.left, 0, area.right, parentView.getHeight());
+        for (int i = first; origin + i*pitch < area.right; i++) {
+            float x = origin + i*pitch;
+            float half = AndroidUtilities.dpf2(2 + Math.abs((i*17 % 23)-11)*.39f);
+            canvas.drawRoundRect(x, area.centerY()-half, x+2*radius, area.centerY()+half, radius, radius, brush);
         }
-        if (wavyPath == null) {
-            wavyPath = new Path();
-        }
-        wavyPath.rewind();
-        float cy = rect.centerY();
-        float amplitude = AndroidUtilities.dpf2(1.7f);
-        float wave = AndroidUtilities.dpf2(24);
-        float step = AndroidUtilities.dpf2(2);
-        float phase = -rect.right / wave;
-        wavyPath.moveTo(rect.left, cy + amplitude * (float) Math.sin(2 * Math.PI * (rect.left / wave + phase)));
-        for (float x = rect.left + step; x < rect.right; x += step) {
-            wavyPath.lineTo(x, cy + amplitude * (float) Math.sin(2 * Math.PI * (x / wave + phase)));
-        }
-        Paint.Style style = paint.getStyle();
-        float strokeWidth = paint.getStrokeWidth();
-        Paint.Cap cap = paint.getStrokeCap();
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(rect.height());
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        canvas.drawPath(wavyPath, paint);
-        paint.setStyle(style);
-        paint.setStrokeWidth(strokeWidth);
-        paint.setStrokeCap(cap);
-        return true;
+        canvas.restore();
     }
 
     private float timestampsAppearing = 0;
@@ -507,6 +488,10 @@ public class VideoPlayerSeekBar {
     private static Path tmpPath;
 
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
+        if (transitionProgress == 0f && (timestamps == null || timestamps.isEmpty()) && paint != strokePaint) {
+            drawLibreBars(canvas, rect, paint);
+            return;
+        }
         float radius = AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
         if (timestamps == null || timestamps.isEmpty()) {
             canvas.drawRoundRect(rect, radius, radius, paint);

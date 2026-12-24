@@ -118,7 +118,7 @@ public class PrizmaMiniPlayer extends FrameLayout implements NotificationCenter.
             applyTogether();
         });
         PrizmaGlass.pressable(live);
-        body.addView(live, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, Gravity.CENTER_VERTICAL, 0, 0, 4, 0));
+        body.addView(live, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, Gravity.CENTER_VERTICAL, 8, 0, 4, 0));
 
         next = button(R.drawable.prizma_ic_next, "Следующий трек");
         next.setOnClickListener(v -> {

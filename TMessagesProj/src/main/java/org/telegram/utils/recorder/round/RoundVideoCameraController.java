@@ -2056,7 +2056,9 @@ final class RoundVideoCameraController {
                         + ", reason=" + e);
             }
         }
-        if (selectedCandidate == null) selectedCandidate = fallbackCandidate;
+        if (selectedCandidate == null || (fallbackCandidate != null && preferStandardLens(fallbackCandidate, selectedCandidate))) {
+            selectedCandidate = fallbackCandidate;
+        }
         if (selectedCandidate == null) {
             throw new IllegalStateException("Requested camera is not available");
         }
@@ -2310,11 +2312,28 @@ final class RoundVideoCameraController {
                 && source == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
     }
 
+    // Only override the usual FPS/flash ranking for a known telephoto vs a standard lens.
+    private static double equivalentFocalLength(CameraCandidate camera) {
+        android.util.SizeF size = camera.characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        float[] focal = camera.characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        if (size == null || focal == null || focal.length == 0 || size.getWidth() <= 0 || size.getHeight() <= 0) return 0;
+        float shortest = focal[0];
+        for (float length : focal) shortest = Math.min(shortest, length);
+        return shortest * 43.27 / Math.hypot(size.getWidth(), size.getHeight());
+    }
+
+    private static boolean preferStandardLens(CameraCandidate candidate, CameraCandidate current) {
+        double mm = equivalentFocalLength(candidate);
+        return mm >= 17 && mm <= 35 && equivalentFocalLength(current) >= 45;
+    }
+
     private static boolean isPreferredCameraCandidate(
             @NonNull CameraCandidate candidate,
             @NonNull CameraCandidate current,
             @NonNull RoundVideoSession.CameraFacing facing
     ) {
+        if (preferStandardLens(candidate, current)) return true;
+        if (preferStandardLens(current, candidate)) return false;
         return facing == RoundVideoSession.CameraFacing.BACK
                 && hasFlashUnit(candidate.characteristics)
                 && !hasFlashUnit(current.characteristics);

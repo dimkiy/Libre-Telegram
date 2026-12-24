@@ -286,7 +286,7 @@ public class PrizmaSeekBars extends View implements PrizmaVisualizerData.Listene
                 hsv[2] = 1f;
                 color = Color.HSVToColor(hsv);
             } else {
-                color = accent;
+                color = style == 3 ? Color.WHITE : accent;
             }
             paint.setColor(color);
             canvas.drawRoundRect(rect, rad, rad, paint);

@@ -55,6 +55,7 @@ public class PrizmaZoomSlider extends View {
     }
 
     public void setRange(float min, float max, float value) {
+        if (glide != null) glide.cancel();
         this.min = Math.max(0.1f, min);
         this.max = Math.max(this.min + 0.05f, max);
         this.value = Math.max(this.min, Math.min(this.max, value));

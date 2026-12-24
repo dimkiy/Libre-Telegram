@@ -174,7 +174,7 @@ public final class PrizmaPlayerSettings {
 
         section("Перемотка");
         LinearLayout seek = card();
-        seek.addView(stopsRow("Цвет полосы", new String[]{"Под обложку", "Горящая", "Перелив"}, PrizmaConfig.seekStyle(), v -> {
+        seek.addView(stopsRow("Цвет полосы", new String[]{"Обложка", "Горящая", "Перелив", "Белая"}, PrizmaConfig.seekStyle(), v -> {
             PrizmaConfig.setSeekStyle(v);
             onChange.run();
         }));

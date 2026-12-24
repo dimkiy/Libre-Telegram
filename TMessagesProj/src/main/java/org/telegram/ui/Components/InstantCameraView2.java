@@ -386,7 +386,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         setVisibility(VISIBLE);
         zoomProgress = 0f;
         if (prizmaZoom != null) {
-            prizmaZoom.setVisibility(org.telegram.messenger.PrizmaConfig.roundZoomSlider() ? VISIBLE : GONE);
+            capabilities = null;
+            pinchZoomActive = false;
+            prizmaZoom.setVisibility(GONE);
             prizmaZoom.setRange(1f, prizmaMaxZoom(), 1f);
             prizmaZoom.bringToFront();
             placePrizmaZoom();
@@ -785,8 +787,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 @NonNull RoundVideoSession.CameraCapabilities cameraCapabilities
         ) {
             capabilities = cameraCapabilities;
-            if (prizmaZoom != null && prizmaZoom.getVisibility() == VISIBLE) {
+            if (prizmaZoom != null) {
                 float max = prizmaMaxZoom();
+                prizmaZoom.setVisibility(max > 1.05f && org.telegram.messenger.PrizmaConfig.roundZoomSlider() ? VISIBLE : GONE);
+                prizmaZoom.post(InstantCameraView2.this::placePrizmaZoom);
                 prizmaZoom.setRange(1f, max, 1f + zoomProgress * (max - 1f));
             }
             if (cameraCapabilities.getActiveFacing() != null) {
@@ -1016,6 +1020,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
         if (session.setCameraFacing(facing)) {
+            if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+            pinchZoomActive = false;
+            zoomProgress = 0f;
+            if (prizmaZoom != null) prizmaZoom.setRange(1f, prizmaMaxZoom(), 1f);
             switchCameraDrawable.setCurrentFrame(0);
             switchCameraDrawable.start();
         }
@@ -1171,8 +1179,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private float prizmaMaxZoom() {
-        float max = capabilities == null ? 4f : capabilities.getMaximumZoomRatio();
-        if (max <= 1.05f) max = 2f;
+        float max = capabilities == null ? 1f : capabilities.getMaximumZoomRatio();
         return Math.min(8f, max);
     }
 
