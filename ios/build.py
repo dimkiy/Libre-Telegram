@@ -27,6 +27,17 @@ def unsigned_ios(s):
 
 edit("build-system/bazel-rules/rules_apple/apple/internal/ios_rules.bzl", unsigned_ios)
 edit("submodules/AsyncDisplayKit/BUILD", lambda s:s.replace('"-Werror",', '"-Werror", "-Wno-error=vla-cxx-extension",'))
+platforms = {"IOS":"os(iOS)", "OSX":"os(macOS)", "TV":"os(tvOS)", "WATCH":"os(watchOS)", "SIMULATOR":"targetEnvironment(simulator)", "MACCATALYST":"targetEnvironment(macCatalyst)"}
+for folder in ("submodules", "Telegram"):
+    for src in Path(folder).rglob("*.swift"):
+        data = src.read_bytes()
+        if b"TARGET_OS_" not in data:
+            continue
+        code = data.decode("utf8")
+        for name, condition in platforms.items():
+            code = re.sub(r"(?m)^([ \t]*#(?:if|elseif)[^\n]*?)\bTARGET_OS_" + name + r"\b", lambda m:m[1]+condition, code)
+        if code.encode() != data:
+            src.write_bytes(code.encode())
 if "--prepare" in sys.argv:
     sys.exit()
 for p in Path("Telegram/Telegram-iOS").glob("*.lproj/InfoPlist.strings"):
