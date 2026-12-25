@@ -38,6 +38,8 @@ for folder in ("submodules", "Telegram"):
             code = re.sub(r"(?m)^([ \t]*#(?:if|elseif)[^\n]*?)\bTARGET_OS_" + name + r"\b", lambda m:m[1]+condition, code)
         if code.encode() != data:
             src.write_bytes(code.encode())
+if os.uname().machine == "x86_64":
+    edit("versions.json", lambda s:s.replace("981f82a470bad1349322b6f51c9c6ffa0aa291dab1014fac411543c12e661dff","2eb68de8c495250dcdce4c9e2e5e4bbc6c5ff95343262568fdd549224c85d635"))
 if "--prepare" in sys.argv:
     sys.exit()
 for p in Path("Telegram/Telegram-iOS").glob("*.lproj/InfoPlist.strings"):
