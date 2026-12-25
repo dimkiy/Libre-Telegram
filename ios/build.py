@@ -42,7 +42,7 @@ cfg.update(bundle_id="org.dimkiy.libreclassic",api_id=os.environ["TG_API_ID"],ap
 with tempfile.TemporaryDirectory() as d:
     f=Path(d)/"config.json"
     f.write_text(json.dumps(cfg))
-    subprocess.run([sys.executable,"build-system/Make/Make.py","--cacheDir="+str(Path.home()/"libre-cache"),"build","--configurationPath="+str(f),"--xcodeManagedCodesigning","--buildNumber=100001","--configuration=release_arm64"],check=True)
+    subprocess.run([sys.executable,"build-system/Make/Make.py","--overrideXcodeVersion","--cacheDir="+str(Path.home()/"libre-cache"),"build","--configurationPath="+str(f),"--xcodeManagedCodesigning","--buildNumber=100001","--configuration=release_arm64"],check=True)
     ipa=Path("bazel-bin/Telegram/Telegram.ipa")
     with zipfile.ZipFile(ipa) as z:
         info=plistlib.loads(z.read("Payload/Telegram.app/Info.plist"))

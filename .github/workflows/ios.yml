@@ -19,7 +19,7 @@ jobs:
           sparse-checkout: ios
       - name: Prepare Xcode and Python
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
           xcodebuild -version
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --only-binary=:all: cryptography
