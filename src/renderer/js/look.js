@@ -4,12 +4,16 @@
 import { state, on, setSetting } from './state.js';
 
 export const THEMES = [
-  ['tg', 'Telegram — ночная'],
-  ['tg-light', 'Telegram — дневная'],
-  ['dark', 'Libre Android — тёмная'],
+  ['night', 'Ночная'],
+  ['darkblue', 'Тёмно-синяя'],
+  ['day', 'Дневная'],
+  ['blue', 'Классическая'],
+  ['arctic', 'Арктическая'],
   ['amoled', 'Чёрная (AMOLED)'],
-  ['light', 'Libre Android — светлая'],
+  ['tg', 'Telegram Desktop — ночная'],
+  ['tg-light', 'Telegram Desktop — дневная'],
 ];
+const LIGHT_THEMES = ['day', 'blue', 'arctic', 'tg-light', 'light'];
 export const ACCENTS = ['#5288c1', '#3390ec', '#ff4d6d', '#4cc764', '#a66bff', '#f5a623', '#34c6d6', '#e8534b', '#ff6fb0'];
 export const BUBBLES = ['#2b5278', '#3e6d9c', '#2f6f57', '#5b3a8c', '#7a3550', '#2f6f73', '#7a5a1f', '#3a3f47', '#effdde'];
 export const FONTS = [
@@ -18,7 +22,7 @@ export const FONTS = [
   ['Open Sans', 'Open Sans (как в Telegram Desktop)'],
   ['system-ui', 'Системный'],
 ];
-export const DEFAULT_LOOK = { accent: '', outBubble: '', radius: 16, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true };
+export const DEFAULT_LOOK = { accent: '', outBubble: '', radius: 17, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true };
 
 export const look = () => ({ ...DEFAULT_LOOK, ...(state.settings.look || {}) });
 
@@ -35,7 +39,8 @@ export function applyLook() {
   const L = look();
   const st = document.documentElement.style;
   const set = (k, v) => (v ? st.setProperty(k, v) : st.removeProperty(k));
-  for (const k of ['--libre', '--blue-text', '--counter', '--send', '--switch', '--fab', '--online', '--link-in', '--reply-in', '--name-message']) set(k, L.accent);
+  for (const k of ['--libre', '--blue-text', '--counter', '--send', '--switch', '--fab', '--online', '--link-in', '--reply-in', '--name-message', '--tab-sel', '--folder-on', '--folder-line']) set(k, L.accent);
+  for (const k of ['--on-libre', '--on-tab']) set(k, L.accent ? (luminance(L.accent) > 0.45 ? '#111114' : '#fff') : '');
   set('--out', L.outBubble);
   if (L.outBubble) {
     const light = luminance(L.outBubble) > 0.45;
@@ -46,7 +51,7 @@ export function applyLook() {
     set('--fwd-out', light ? '#3a8a35' : '#ffffff');
     set('--file-out', light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.14)');
   } else for (const k of ['--text-out', '--time-out', '--check-out', '--reply-out', '--fwd-out', '--file-out']) set(k, '');
-  set('--radius', Math.max(2, Math.min(24, Number(L.radius) || 16)) + 'px');
+  set('--radius', Math.max(2, Math.min(24, Number(L.radius) || 17)) + 'px');
   set('--list-w', Math.max(260, Math.min(520, Number(L.listWidth) || 360)) + 'px');
   set('--font', L.font && L.font !== 'Roboto' ? `"${L.font}", Roboto, "Segoe UI", system-ui, sans-serif` : '');
   const b = document.body.dataset;
@@ -84,7 +89,7 @@ export function setTheme(v) {
   return setSetting('theme', v);
 }
 
-export const isNight = (t = state.settings.theme) => t !== 'light' && t !== 'tg-light';
+export const isNight = (t = state.settings.theme) => !LIGHT_THEMES.includes(t);
 
 // Иконки приложения (PrizmaAppIcon): перекрашиваем основную иконку фильтрами, как варианты в Android
 export const APP_ICONS = [

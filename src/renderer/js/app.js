@@ -1,6 +1,6 @@
 // Точка входа окна Libre.
 import { toast } from './util.js';
-import { td, state, on, emit, handleUpdate, loadSettings } from './state.js';
+import { td, state, on, emit, handleUpdate, loadSettings, setSetting } from './state.js';
 import { showSetup, renderAuth, authConnection, showStartError } from './auth.js';
 import { initChats, loadList } from './chats.js';
 import { initChat } from './chat.js';
@@ -21,6 +21,7 @@ import { initWallet, starsText } from './wallet.js';
 import { initStories } from './stories.js';
 import { initTogether } from './together.js';
 import { initMentions } from './mentions.js';
+import { initDock } from './dock.js';
 import { avatar, badges } from './chats.js';
 import { h, clear } from './util.js';
 import { userName } from './state.js';
@@ -60,9 +61,9 @@ function closeDrawer() {
   $('drawer-back').hidden = true;
 }
 async function toggleNight() {
-  const t = state.settings.theme || 'tg';
-  const map = { tg: 'tg-light', 'tg-light': 'tg', dark: 'light', amoled: 'light', light: 'dark' };
-  await setTheme(map[t] || 'tg');
+  const t = state.settings.theme || 'night';
+  const map = { tg: 'tg-light', 'tg-light': 'tg', night: 'day', amoled: 'day', day: 'night', darkblue: 'blue', blue: 'darkblue', arctic: 'darkblue' };
+  await setTheme(map[t] || 'night');
   $('night-toggle').checked = isNight();
 }
 
@@ -95,12 +96,15 @@ async function main() {
   window.libre.onError((m) => toast(m, 'bad'));
   window.libre.onFocus((f) => document.body.classList.toggle('blurred', !f && !!state.settings.screenBlur));
 
-  // интерфейс Telegram Desktop: один раз переводим старые темы Android на темы Telegram
-  if (!(await window.libre.get('ui.themeTg'))) {
+  // 0.7: оформление Libre для Android. Один раз переводим прежние темы на темы Android; темы Telegram Desktop остались в списке
+  const THEME_OF = { dark: 'night', light: 'day' };
+  if (!(await window.libre.get('ui.themeAndroid'))) {
     const t = state.settings.theme;
-    if (!t || t === 'dark') await setTheme('tg'); else if (t === 'light') await setTheme('tg-light');
-    await window.libre.set('ui.themeTg', true);
-  }
+    await setTheme({ ...THEME_OF, tg: 'night', 'tg-light': 'day' }[t] || t || 'night');
+    if (state.settings.look?.radius === 16) await setSetting('look', { ...state.settings.look, radius: 17 });
+    await window.libre.set('ui.themeAndroid', true);
+  } else if (THEME_OF[state.settings.theme]) await setTheme(THEME_OF[state.settings.theme]); // пришла из старой облачной копии
+  document.documentElement.dataset.theme = state.settings.theme || 'night';
   initLook();
   hydrateIcons();
   const openSearch = () => { if (view !== 'chats') emit('view', 'chats'); $('chat-search').focus(); $('chat-search').select(); };
@@ -121,6 +125,7 @@ async function main() {
 
   initNotifications();
   initChats();
+  initDock();
   initChat();
   initMusic();
   initTogether();

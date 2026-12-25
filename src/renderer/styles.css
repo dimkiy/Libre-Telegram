@@ -902,7 +902,7 @@ body.selecting #messages .msg.selected::before { background: var(--counter) url(
 
 /* ===== стикеры (TGS/WEBP/WEBM) ===== */
 .sticker .tgs, .gift-st .tgs, .gs-st .tgs, .wear-st .tgs { width: 100%; height: 100%; }
-.sticker .tgs svg, .gift-st .tgs svg, .gs-st .tgs svg, .wear-st .tgs svg { display: block; }
+.sticker .tgs canvas, .gift-st .tgs canvas, .gs-st .tgs canvas, .wear-st .tgs canvas { display: block; }
 .st-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .sticker, .gift-st, .gs-st, .wear-st { position: relative; }
 .st-emoji { font-size: 48px; line-height: 1; display: grid; place-items: center; width: 100%; height: 100%; }
@@ -1497,13 +1497,11 @@ a.mention:hover { text-decoration: underline; }
 /* 0.6.4: премиум-эмодзи — анимация, перекраска, крупные без пузыря */
 .cemoji, .emoji-status { overflow: visible; }
 .cemoji .tgs, .emoji-status .tgs { position: absolute; inset: 0; }
-.cemoji .tgs svg, .emoji-status .tgs svg { display: block; }
+.cemoji .tgs canvas, .emoji-status .tgs canvas { display: block; }
 .cemoji .ce-ph, .emoji-status .ce-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: .95em; line-height: 1; }
 .cemoji img.ce-ph, .emoji-status img.ce-ph { object-fit: contain; width: 100%; height: 100%; }
 .ce-tgs.ce-live .ce-ph { visibility: hidden; }
 .ce-mask { display: block; width: 100%; height: 100%; background: currentColor; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
-.cemoji.repaint .tgs svg [fill]:not([fill="none"]), .emoji-status.repaint .tgs svg [fill]:not([fill="none"]) { fill: currentColor; }
-.cemoji.repaint .tgs svg [stroke]:not([stroke="none"]), .emoji-status.repaint .tgs svg [stroke]:not([stroke="none"]) { stroke: currentColor; }
 .emoji-status.repaint { color: var(--accent, #3390ec); }
 .big-emoji.n1 .cemoji { width: 112px; height: 112px; vertical-align: middle; }
 .big-emoji.n2 .cemoji { width: 84px; height: 84px; vertical-align: middle; }

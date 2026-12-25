@@ -13,7 +13,7 @@ const { Store } = require('./store');
 const { LibreCloud } = require('./cloud');
 const phoneImport = require('./phone-import');
 
-const APP_VERSION = '0.6.6';
+const APP_VERSION = '0.7.1';
 // Установленная и переносная версии хранят всё в одной папке (%APPDATA%\libre-desktop),
 // чтобы фон, подарки и настройки не терялись при переходе с одной на другую.
 // Старая переносная хранила данные рядом с .exe (Libre-data) — их переносим при первом запуске.
@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS = {
   screenBlur: false,      // размывать окно, когда оно не в фокусе
   musicStatus: false,     // трек в «О себе», пока играет музыка
   lyricsOnline: true,     // искать тексты песен в сети
-  theme: 'dark',
+  theme: 'night',
   // уведомления (NotificationsController + PrizmaSounds)
   notify: true,           // всплывающие уведомления
   notifyPreview: true,    // показывать текст сообщения
@@ -69,7 +69,7 @@ const DEFAULT_SETTINGS = {
   wallpaper: { type: 'default', palette: 0, color: '#1f2a36', color2: '#3b2a4f', path: '', dim: 0, blur: 0, motion: true },
   cloudSync: true,        // сохранять настройки в Libre Cloud
   // свой интерфейс
-  look: { accent: '', outBubble: '', radius: 16, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true },
+  look: { accent: '', outBubble: '', radius: 17, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true },
 };
 
 const store = new Store(path.join(DATA, 'libre.json'), {
@@ -1081,6 +1081,8 @@ function createWindow() {
   const smoke = process.argv.find((a) => a.startsWith('--smoke='));
   const smokeUi = process.argv.find((a) => a.startsWith('--smoke-ui='));
   if (smokeUi) runSmokeUi(smokeUi.slice(11));
+  const smokeDesign = process.argv.find((a) => a.startsWith('--smoke-design='));
+  if (smokeDesign) runSmokeDesign(smokeDesign.slice(15));
   const smokeAuth = process.argv.find((a) => a.startsWith('--smoke-auth='));
   if (smokeAuth) runSmokeAuth(smokeAuth.slice(13));
   if (smoke) {
@@ -1118,6 +1120,61 @@ function serveFiles() {
     const headers = new Headers(res.headers);
     headers.set('Access-Control-Allow-Origin', '*');
     return new Response(res.body, { status: res.status, headers });
+  });
+}
+
+// Быстрый прогон оформления (темы Android, нижняя панель, экран «Libre», меню, плеер) на поддельном TDLib.
+function runSmokeDesign(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') console.log('[renderer]', e.level, e.message); });
+  const js = (code) => win.webContents.executeJavaScript(code, true);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shot = async (name) => fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG());
+  const log = async (label, code) => console.log('[design]', label, JSON.stringify(await js(code)));
+  const click = (sel) => js(`(e => e ? e.click() : console.error('нет элемента ' + ${JSON.stringify(sel)}))(document.querySelector(${JSON.stringify(sel)}))`);
+  const text = (sel, t) => js(`(e => e ? e.click() : console.error('нет элемента ' + ${JSON.stringify(t)}))([...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.textContent.includes(${JSON.stringify(t)})))`);
+  const theme = (t) => js(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  const tabs = `[...document.querySelectorAll('#dock button')].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join(' ')`;
+  win.webContents.once('did-finish-load', async () => {
+    try {
+      await wait(3500);
+      await click('[data-chat="2"]'); await wait(1200); await log('тема', `document.documentElement.dataset.theme + ' | ' + ${tabs}`); await shot('1-chat');
+      await click('#chat-head .icon-btn[title="Ещё"]'); await wait(900); await shot('2-menu');
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(200);
+      await js(`(() => { const m = [...document.querySelectorAll('#messages .msg .bubble')].at(-1); const r = m.getBoundingClientRect(); m.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 })); })()`); await wait(900); await shot('3-msg-menu');
+      await log('меню помещается', `(() => { const m = document.querySelector('.ctx'); return m ? [m.scrollHeight <= m.clientHeight + 1, m.getBoundingClientRect().bottom <= innerHeight].join() : 'нет меню'; })()`);
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await wait(200);
+      await click('#dock [data-tab="feed"]'); await wait(2500); await log('лента', tabs); await shot('4-feed');
+      await click('#dock [data-tab="settings"]'); await wait(800); await log('настройки', tabs + ` + ' | лента закрыта: ' + !document.querySelector('.feed-pane')`); await shot('5-settings');
+      await click('#dock [data-tab="profile"]'); await wait(1500); await log('профиль', tabs); await shot('6-profile');
+      await click('#dock [data-tab="chats"]'); await wait(500); await log('чаты', tabs + ` + ' | профиль закрыт: ' + !document.querySelector('.info-panel')`);
+      await click('#dock [data-tab="settings"]'); await wait(500);
+      await text('#settings-body .menu-row', 'Настройки Libre'); await wait(800); await shot('7-libre');
+      await text('.libre-tile', 'Режим призрака'); await wait(500); await shot('8-ghost');
+      const keys = `window.libre.get('settings').then((s) => [s.hideOnline, s.hideTyping, s.invisibleRead].join())`;
+      await log('невидимка до', keys); await click('.ghost-card input'); await wait(1000); await log('невидимка после', keys + `.then((r) => r + ' | строки: ' + [...document.querySelectorAll('#settings-body [data-k] input')].map((i) => +i.checked).join(''))`); await shot('9-ghost-on');
+      await click('#settings-body [data-k="alwaysOnline"] input'); await wait(700); await log('всегда в сети снимает «невидимку»', keys + `.then((r) => r + ' | карточка: ' + document.querySelector('.ghost-card input').checked)`);
+      await click('#settings-body [data-k="alwaysOnline"] input'); await wait(300);
+      await click('#view-settings .page-head .icon-btn'); await wait(400);
+      for (const t of ['Данные на устройстве', 'Защита', 'Оформление', 'Профиль Libre', 'Музыка', 'Прочее']) {
+        await text('.libre-tile', t); await wait(300);
+        await log('раздел ' + t, `document.querySelector('#view-settings h1').textContent + ': ' + [...document.querySelectorAll('#settings-body .set-row')].map((r) => r.querySelector('.menu-label, div > div, div')?.textContent).join(' | ')`);
+        await click('#view-settings .page-head .icon-btn'); await wait(250);
+      }
+      for (const q of ['прокси', 'ццц']) { await js(`(() => { const i = document.querySelector('.libre-search input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); })()`); await wait(200); await log('поиск «' + q + '»', `document.querySelector('.libre-results').textContent`); }
+      await js(`(() => { const b = document.getElementById('player-bar'); b.hidden = false; b.querySelector('.pb-title').textContent = 'Ночной город'; b.querySelector('.pb-artist').textContent = 'Libre Band'; b.querySelector('.pb-seek').style.setProperty('--p', '40%'); document.body.classList.add('has-player'); })()`);
+      await click('#dock [data-tab="chats"]'); await wait(500);
+      for (const t of ['day', 'blue', 'arctic', 'darkblue', 'amoled', 'tg', 'tg-light']) { await theme(t); await wait(300); await shot('t-' + t); }
+      await click('#dock [data-tab="settings"]'); await wait(500); await theme('day'); await wait(300); await shot('t-day-settings');
+      await text('#settings-body .menu-row', 'Настройки Libre'); await wait(600); await shot('t-day-libre');
+      await click('#dock [data-tab="chats"]'); await click('#menu-btn'); await wait(500); await shot('t-day-drawer'); await click('#drawer-back');
+      await theme('night'); win.setContentSize(480, 780); await wait(500);
+      await js(`document.body.classList.remove('has-chat')`); await wait(400); await shot('n-list');
+      await click('#dock [data-tab="settings"]'); await wait(600); await shot('n-settings');
+      await click('#view-settings .page-back'); await wait(400); await log('узкое окно, назад', tabs + ` + ' | список виден: ' + (document.getElementById('sidebar').getBoundingClientRect().width > 0)`);
+      await log('ошибки интерфейса', `window.__libreErrors`);
+    } catch (e) { console.log('[design] ошибка', e); }
+    app.quit();
   });
 }
 
@@ -1333,7 +1390,7 @@ function runSmokeUi(dir) {
         const tgsPath = path.join(DATA, 'smoke-emoji.tgs');
         fs.writeFileSync(tgsPath, zlib.gzipSync(JSON.stringify(lottieJson)));
         await js(`import('./js/sticker.js').then((m) => { const b = document.createElement('span'); b.className = 'cemoji repaint ce-tgs smoke-ce'; b.style.cssText = 'width:40px;height:40px;color:rgb(0, 200, 0);position:fixed;left:300px;top:300px;z-index:999'; document.body.append(b); m.emojiTgs(b, ${JSON.stringify(tgsPath)}); })`); await wait(1500);
-        await log('анимация .tgs и перекраска', `(() => { const b = document.querySelector('.smoke-ce'); const p = b?.querySelector('.tgs svg [fill]'); const r = [!!b?.querySelector('.tgs svg'), p ? getComputedStyle(p).fill : 'нет фигуры', !!b?.querySelector('.tgs')?.__anim]; b?.remove(); return r; })()`);
+        await log('анимация .tgs и перекраска', `(() => { const b = document.querySelector('.smoke-ce'); const p = b?.querySelector('.tgs canvas'); const r = [!!p, p ? [...p.getContext('2d').getImageData(p.width / 2, p.height / 2, 1, 1).data].join() : 'нет фигуры', !!b?.querySelector('.tgs')?.__anim]; b?.remove(); return r; })()`);
       }
       await log('ошибки после премиум-эмодзи', `JSON.stringify(window.__libreErrors)`);
       await click('[data-chat="2"]'); await wait(900);
@@ -1551,8 +1608,8 @@ function runSmokeUi(dir) {
       }
       await click('#rail [data-view="chats"]'); await click('[data-chat="2"]');
       await js(`(() => { const b = document.getElementById('player-bar'); b.hidden = false; b.querySelector('.pb-title').textContent = 'Ночной город'; b.querySelector('.pb-artist').textContent = 'Libre Band'; document.body.classList.add('has-player'); })()`); await wait(1200); await shot('12-dark-player');
-      await js(`document.documentElement.dataset.theme = 'light'`); await wait(400); await shot('13-light');
-      await js(`document.documentElement.dataset.theme = 'dark'`);
+      await js(`document.documentElement.dataset.theme = 'day'`); await wait(400); await shot('13-light');
+      await js(`document.documentElement.dataset.theme = 'night'`);
       win.setContentSize(480, 780); await wait(600);
       await click('#rail [data-view="music"]'); await wait(900); await shot('14-narrow-music');
       try {

@@ -1,5 +1,7 @@
 // Мелкие помощники для интерфейса.
 
+import { isActive, onActive } from './active.js';
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -154,10 +156,13 @@ export function contextMenu(x, y, items) {
     return h('button', { class: 'ctx-item' + (it.danger ? ' danger' : ''), role: 'menuitem', onclick: () => { close(); it.action(); } },
       it.icon ? icon(it.icon, 20) : h('span', { class: 'ctx-noic' }), h('span', {}, it.label), it.hint ? h('span', { class: 'ctx-hint' }, it.hint) : null);
   }));
+  menu.style.setProperty('--n', menu.querySelectorAll('.ctx-item').length);
+  [...menu.querySelectorAll('.ctx-item')].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 9)));
   document.body.append(menu);
-  const r = menu.getBoundingClientRect();
-  menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
-  menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  // offset*, а не getBoundingClientRect: меню в этот момент уже «раскрывается» и сжато анимацией
+  const w = menu.offsetWidth, hh = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+  menu.style.top = Math.max(36, Math.min(y, innerHeight - hh - 8)) + 'px';
   function off(e) { if (!menu.contains(e.target)) close(); }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
   setTimeout(() => { document.addEventListener('mousedown', off, true); document.addEventListener('keydown', onKey, true); }, 0);
@@ -251,27 +256,10 @@ let videoObserver = null;
 function vObserver() {
   if (videoObserver) return videoObserver;
   videoObserver = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      const v = e.target;
-      v.__vis = e.isIntersecting;
-      if (e.isIntersecting && !document.hidden) {
-        if (!v.getAttribute('src')) v.src = v.dataset.src;
-        v.play().catch(() => {});
-      } else if (v.getAttribute('src')) {
-        v.pause();
-        v.removeAttribute('src');
-        v.load();
-      }
-    }
-  }, { rootMargin: '200px' });
-  document.addEventListener('visibilitychange', () => {
-    document.querySelectorAll('video.lazy-loop').forEach((v) => {
-      if (document.hidden) { v.pause(); return; }
-      if (!v.__vis) return;
-      if (!v.getAttribute('src')) v.src = v.dataset.src;
-      v.play().catch(() => {});
-    });
+    for (const e of entries) e.target.__vis = e.isIntersecting;
+    syncVideos();
   });
+  onActive(syncVideos);
   return videoObserver;
 }
 export function loopVideo(src, attrs = {}) {
@@ -282,6 +270,19 @@ export function loopVideo(src, attrs = {}) {
   return v;
 }
 const loopTracked = new Set();
+// Видеоэмодзи и видеостикеры декодирует процессор, поэтому одновременно играют не больше MAX_VIDEO видимых,
+// остальные показывают первый кадр. Окно не активно — все стоят на паузе.
+const MAX_VIDEO = 8;
+function syncVideos() {
+  let n = 0;
+  const go = isActive();
+  for (const v of loopTracked) {
+    if (!v.isConnected) continue;
+    if (!v.__vis || document.hidden) { if (v.getAttribute('src')) { v.pause(); v.removeAttribute('src'); v.load(); } continue; }
+    if (!v.getAttribute('src')) { v.preload = 'auto'; v.src = v.dataset.src; }
+    if (go && n < MAX_VIDEO) { n++; if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause();
+  }
+}
 // отписываем удалённые из документа видео, иначе наблюдатель держит их в памяти
 setInterval(() => {
   for (const v of loopTracked) if (!v.isConnected) { videoObserver?.unobserve(v); v.removeAttribute('src'); loopTracked.delete(v); }

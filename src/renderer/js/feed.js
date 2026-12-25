@@ -1,7 +1,7 @@
 // Лента каналов (PrizmaFeedKit): свежие посты всех каналов одной лентой, как в Android-версии Libre.
 // Канал можно скрыть из ленты; посты открываются в самом канале.
 import { h, clear, fileUrl, minithumb, shortDate, formatted, contextMenu, toast } from './util.js';
-import { td, state, emit, on, download, isChannel } from './state.js';
+import { td, state, emit, on, download, isChannel, preview } from './state.js';
 import { avatar } from './chats.js';
 import { icon } from './icons.js';
 import { richMessage } from './rich.js';
@@ -100,7 +100,7 @@ function card(m, list) {
   const open = () => { closeFeed(); emit('open-chat', m.chat_id); setTimeout(() => emit('jump-to-message', { chat_id: m.chat_id, id: m.id }), 300); };
   const el = h('article', { class: 'feed-post', onclick: open },
     h('div', { class: 'fp-head' }, avatar(chat || { id: m.chat_id }, 40), h('div', { class: 'fp-who' }, h('b', {}, chat?.title || 'Канал'), h('div', { class: 'muted small' }, shortDate(m.date)))),
-    c._ === 'messageRichMessage' ? h('div', { class: 'fp-text' }, richMessage(m)) : text?.text ? h('div', { class: 'fp-text' }, formatted(text)) : null,
+    c._ === 'messageRichMessage' ? h('div', { class: 'fp-text' }, richMessage(m)) : text?.text ? h('div', { class: 'fp-text' }, formatted(text)) : mini || thumbOf || c.video ? null : h('div', { class: 'fp-text' }, preview(m)),
     mini || thumbOf || c.video ? media : null,
     h('div', { class: 'fp-foot muted small' },
       m.interaction_info?.view_count ? h('span', {}, icon('eye', 14), ' ' + compact(m.interaction_info.view_count)) : null,

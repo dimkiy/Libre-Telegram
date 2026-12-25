@@ -1,13 +1,16 @@
 // Снег поверх фона переписки — фон остаётся телеграмовским, снежинки летят за сообщениями.
 // Рисуется на одном canvas, останавливается, когда окно свёрнуто или снег выключен.
 import { state, on } from './state.js';
+import { isActive, onActive } from './active.js';
+import { isNight } from './look.js';
+
+const FRAME = 1000 / 30; // 30 кадров в секунду: для снега хватает, а рисования вдвое меньше
 
 let canvas = null;
 let ctx = null;
 let flakes = [];
 let raf = 0;
 let last = 0;
-let visible = true;
 let w = 0;
 let hgt = 0;
 let dpr = 1;
@@ -18,26 +21,28 @@ export function initSnow() {
   ctx = canvas.getContext('2d');
   new ResizeObserver(resize).observe(canvas);
   on('settings', ({ k }) => { if (k === 'snow' || k === 'theme') apply(); });
-  document.addEventListener('visibilitychange', () => { visible = !document.hidden; apply(); });
+  onActive(apply); // окно не активно — снег замирает
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', apply);
   apply();
 }
 
 function enabled() {
-  return state.settings.snow !== false && visible && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return state.settings.snow !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function apply() {
   if (!canvas) return;
   const on2 = enabled();
   canvas.hidden = !on2;
-  if (on2 && !raf) { resize(); last = performance.now(); raf = requestAnimationFrame(tick); }
-  if (!on2 && raf) { cancelAnimationFrame(raf); raf = 0; }
+  const run = on2 && isActive() && !document.hidden;
+  if (on2 && !raf) { resize(); last = performance.now(); draw(0); }
+  if (run && !raf) raf = setInterval(tick, FRAME);
+  if (!run && raf) { clearInterval(raf); raf = 0; }
 }
 
 function resize() {
   const r = canvas.getBoundingClientRect();
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = 1; // снежинки и так размытые точки
   w = Math.max(1, r.width);
   hgt = Math.max(1, r.height);
   canvas.width = Math.round(w * dpr);
@@ -47,6 +52,7 @@ function resize() {
   const want = Math.min(160, Math.round((w * hgt) / 9000));
   while (flakes.length < want) flakes.push(flake(true));
   flakes.length = want;
+  if (!raf) draw(0);
 }
 
 function flake(anywhere) {
@@ -63,12 +69,17 @@ function flake(anywhere) {
   };
 }
 
-function tick(now) {
-  raf = requestAnimationFrame(tick);
-  const dt = Math.min(0.05, (now - last) / 1000);
+function tick() {
+  if (!canvas.offsetParent) return; // чат закрыт
+  const now = performance.now();
+  const dt = Math.min(0.08, (now - last) / 1000);
   last = now;
+  draw(dt);
+}
+
+function draw(dt) {
   ctx.clearRect(0, 0, w, hgt);
-  const light = document.documentElement.dataset.theme === 'light';
+  const light = !isNight();
   ctx.fillStyle = '#ffffff';
   // на светлом фоне белым снежинкам нужна лёгкая тень, иначе их не видно
   ctx.shadowColor = light ? 'rgba(40, 80, 120, .45)' : 'transparent';

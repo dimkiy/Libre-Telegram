@@ -447,7 +447,7 @@ function renderHeader() {
   clear(head).append(...[
     h('button', { class: 'icon-btn back', title: 'Назад', onclick: () => document.body.classList.remove('has-chat') }, icon('back')),
     h('div', { class: 'head-click', onclick: () => emit('chat-info', chat.id), title: 'Информация о чате' },
-      isMe ? h('div', { class: 'avatar saved', style: { width: '42px', height: '42px' } }, icon('bookmark', 22)) : avatar(chat, 42),
+      isMe ? h('div', { class: 'avatar saved', style: { width: '42px', height: '42px' } }, icon('bookmarkFill', 22)) : avatar(chat, 42),
       h('div', { class: 'head-mid' },
         h('div', { class: 'head-title' }, h('span', { class: 'chat-name' }, isMe ? 'Избранное' : chat.title), isMe ? null : badges(user, chat)),
         h('div', { class: 'head-sub' + (acts?.size ? ' accent' : '') }, sub, lsText ? h('span', { class: 'libre-st libre-s' + ls.s }, ' · ' + lsText) : null))),
@@ -1537,7 +1537,7 @@ export async function forwardPicker(ids, fromChatId = chat?.id) {
     for (const c of found) {
       const isMe = privateUserId(c) === meId;
       listBox.append(h('button', { type: 'button', class: 'pick-item', onclick: () => doIt(c.id) },
-        isMe ? h('div', { class: 'avatar saved', style: { width: '40px', height: '40px' } }, icon('bookmark', 20)) : avatar(c, 40),
+        isMe ? h('div', { class: 'avatar saved', style: { width: '40px', height: '40px' } }, icon('bookmarkFill', 20)) : avatar(c, 40),
         h('span', { class: 'pick-name' }, titleOf(c))));
     }
   };

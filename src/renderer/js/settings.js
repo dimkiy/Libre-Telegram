@@ -16,33 +16,43 @@ import { THEMES, ACCENTS, BUBBLES, FONTS, look, setLook, setTheme, DEFAULT_LOOK,
 const $ = (id) => document.getElementById(id);
 const stack = [];   // путь по подстраницам: [{title, render}]
 
+// Разделы экрана «Libre» — те же, что в PrizmaSettingsActivity: [id, название, подпись, иконка, настройки]
 const LIBRE_SECTIONS = [
-  ['Приватность Libre', [
+  ['ghost', 'Режим призрака', 'Что о вас видят другие', 'lGhost', [
     ['hideOnline', 'Скрыть «в сети»', 'Другие не увидят, что вы онлайн, даже когда вы пишете'],
     ['alwaysOnline', 'Всегда в сети', 'Аккаунт показывается онлайн, пока открыт Libre'],
     ['invisibleRead', 'Невидимое чтение', 'Собеседник не увидит галочки, пока вы не нажмёте «Прочитать»'],
-    ['hideTyping', 'Скрыть «печатает…»', 'Не отправлять статус набора текста'],
-    ['antiDelete', 'Антиудаление', 'Сообщения, которые удалил собеседник, остаются у вас с пометкой «удалено»'],
-    ['keepHistory', 'История правок', 'Хранить прежние версии изменённых сообщений'],
-    ['stripExif', 'Удалять геоданные из фото', 'Перед отправкой фото очищается от EXIF и геометок'],
     ['anonForward', 'Пересылка без автора', 'По умолчанию пересылать копией, без «Переслано от»'],
-    ['hideAds', 'Скрыть рекламу в каналах', 'Спонсорские сообщения не загружаются'],
+    ['hideTyping', 'Скрыть «печатает…»', 'Не отправлять статус набора текста'],
   ]],
-  ['Функции', [
-    ['inputCalc', 'Калькулятор в поле ввода', 'Наберите пример, например 1200*3+15% — над полем появится ответ'],
+  ['guard', 'Защита', 'Архив, ссылки и экран', 'lShield', [
+    ['archiveLock', 'PIN на архив', 'Чтобы открыть архив, нужно ввести PIN'],
+    ['archiveHideNames', 'Скрывать названия в архиве', 'Вместо названий чатов — «Скрытый чат»'],
     ['cleanLinks', 'Чистые ссылки', 'Перед отправкой из ссылок убираются метки слежения (utm, fbclid, si…)'],
     ['streamer', 'Режим стримера', 'Скрывает номера телефонов и текст уведомлений — удобно при показе экрана'],
     ['screenBlur', 'Размытие от посторонних глаз', 'Окно размывается, когда вы переключаетесь на другое приложение'],
   ]],
-  ['Архив', [
-    ['archiveLock', 'PIN на архив', 'Чтобы открыть архив, нужно ввести PIN'],
-    ['archiveHideNames', 'Скрывать названия в архиве', 'Вместо названий чатов — «Скрытый чат»'],
-  ]],
-  ['Музыка', [
+  ['look', 'Оформление', 'Иконка, подарки и фон чатов', 'lLook', []],
+  ['social', 'Профиль Libre', 'Сервер, стена, клан, копия', 'lPerson', []],
+  ['music', 'Музыка', 'Плеер, плейлисты, эфир', 'lMusic', [
     ['lyricsOnline', 'Тексты песен из сети', 'Искать тексты на сервере Libre и lrclib.net'],
     ['musicStatus', 'Трек в «О себе»', 'Пока играет музыка, в описании профиля виден текущий трек'],
   ]],
+  ['other', 'Прочее', 'Реклама, перевод и прокси', 'lMore', [
+    ['hideAds', 'Скрыть рекламу в каналах', 'Спонсорские сообщения не загружаются'],
+    ['inputCalc', 'Калькулятор в поле ввода', 'Наберите пример, например 1200*3+15% — над полем появится ответ'],
+  ]],
+  ['device', 'Данные на устройстве', 'Удалённые, история и метаданные', 'lDevice', [
+    ['antiDelete', 'Антиудаление', 'Сообщения, которые удалил собеседник, остаются у вас с пометкой «удалено»'],
+    ['keepHistory', 'История правок', 'Хранить прежние версии изменённых сообщений'],
+    ['stripExif', 'Удалять геоданные из фото', 'Перед отправкой фото очищается от EXIF и геометок'],
+  ]],
 ];
+const LIBRE_HINTS = {
+  ghost: 'Скрываете «онлайн» — вы тоже не видите, когда другие в сети. Так работает Telegram.',
+  social: 'С сервером Libre другие пользователи Libre видят ваш баннер, стену, клан, NFT и открытый плейлист. Переписка на сервер не попадает.',
+  music: 'Музыкальный статус выдаёт, что вы сейчас в сети, даже при скрытом «онлайн».',
+};
 
 export function initSettings() {
   on('user', (u) => { if (u.id === state.me?.id && !$('view-settings').hidden && !stack.length) renderSettings(); });
@@ -106,10 +116,27 @@ const hint = (t) => h('p', { class: 'muted small set-hint' }, t);
 
 function menuRow(ic, label, value, onclick, cls = '') {
   return h('button', { class: 'set-row menu-row ' + cls, onclick },
-    h('span', { class: 'menu-ic' }, icon(ic, 22)),
+    ic ? h('span', { class: 'menu-ic' }, icon(ic, 24)) : null,
     h('span', { class: 'menu-label' }, label),
     value !== undefined && value !== null ? h('span', { class: 'menu-value' }, value) : null,
-    h('span', { class: 'menu-chev' }, icon('chevR', 20)));
+    h('span', { class: 'menu-chev' }, icon('arrow', 20)));
+}
+
+// Строка главного экрана настроек (SettingsActivity.SettingCell): цветной значок 28×28, подпись, значение справа.
+const TINT = { blue: ['#1ca5ed', '#1488e1'], deep: ['#4f85f6', '#3568e8'], alt: ['#1ca5ed', '#1387e1'], orange: ['#f09f1b', '#e18a11'], orangeDeep: ['#f28b31', '#e26314'], green: ['#55ca47', '#27b434'],
+  red: ['#f45255', '#df3955'], cyan: ['#32c0ce', '#1d9cc6'], purple: ['#c46ef4', '#9f55df'], gray: ['#8699aa', '#6e8397'], premium: ['#b659ff', '#617cff'], stars: ['#efa612', '#e77512'] };
+function cell(ic, tint, label, sub, value, onclick) {
+  const [a, b] = TINT[tint];
+  return h('button', { class: 'set-row menu-row cell' + (sub ? ' two' : ''), onclick },
+    h('span', { class: 'cell-ic', style: { '--a': a, '--b': b } }, icon(ic, 24)),
+    h('span', { class: 'cell-text' }, h('span', { class: 'menu-label' }, label), sub ? h('span', { class: 'cell-sub' }, sub) : null),
+    value ? h('span', { class: 'cell-value' }, value) : null);
+}
+
+// Плитка экрана «Libre» (PrizmaSettingsActivity.navigation)
+function tile(ic, label, sub, onclick) {
+  return h('button', { class: 'libre-tile', onclick }, icon(ic, 30),
+    h('span', { class: 'cell-text' }, h('span', { class: 'menu-label' }, label), h('span', { class: 'cell-sub' }, sub)), h('span', { class: 'tile-chev' }, '›'));
 }
 
 function toggleRow(label, sub, checked, onchange) {
@@ -145,28 +172,28 @@ async function renderMain(box) {
         uname ? h('div', { class: 'muted' }, '@' + uname) : null),
       h('span', { class: 'menu-chev' }, icon('edit', 22))),
     group(
-      menuRow('person', 'Мой аккаунт', null, () => open('Мой аккаунт', pageAccount)),
-      menuRow('bell', 'Уведомления и звуки', null, () => open('Уведомления и звуки', pageNotifications)),
-      menuRow('shield', 'Конфиденциальность', null, () => open('Конфиденциальность', pagePrivacy)),
-      menuRow('devices', 'Устройства', null, () => open('Устройства', pageSessions)),
-      menuRow('storage', 'Данные и память', null, () => open('Данные и память', pageStorage)),
-      menuRow('palette', 'Оформление', null, () => open('Оформление', pageAppearance)),
-      menuRow('brush', 'Интерфейс', null, () => open('Интерфейс', pageLook)),
-      menuRow('folder', 'Папки с чатами', null, () => open('Папки с чатами', pageFolders))),
+      cell('sAccount', 'blue', 'Мой аккаунт', 'Имя, о себе, имя пользователя', null, () => open('Мой аккаунт', pageAccount)),
+      cell('sPrivacy', 'purple', 'Настройки Libre', 'Плеер, приватность, темы', null, () => open('Libre', pageLibre)),
+      cell('sMusic', 'red', 'Моя музыка', null, null, () => emit('view', 'music'))),
     group(
-      menuRow('wallet', 'Кошелёк', '⭐ ' + starsText(), () => open('Кошелёк', walletPage)),
-      menuRow('star', 'Возможности Premium', 'без Premium', () => open('Возможности Premium', pagePremium), 'premium-row'),
-      menuRow('gift', 'Подарки и NFT', null, () => open('Подарки и NFT', pageGifts)),
-      menuRow('image', 'Фон чатов', wallLabel(), () => openWallpaperPicker(0)),
-      menuRow('translate', 'Перевод', null, () => open('Перевод', pageTranslate))),
-    title('Libre'),
+      cell('sChat', 'orange', 'Оформление', 'Тема, фон, размер текста', null, () => open('Оформление', pageAppearance)),
+      cell('brush', 'purple', 'Интерфейс', 'Акцент, шрифт, форма сообщений', null, () => open('Интерфейс', pageLook)),
+      cell('sPrivacy', 'green', 'Конфиденциальность', 'Кто что видит, чёрный список', null, () => open('Конфиденциальность', pagePrivacy)),
+      cell('sSounds', 'red', 'Уведомления и звуки', 'Звуки, вид и исключения', null, () => open('Уведомления и звуки', pageNotifications)),
+      cell('sData', 'deep', 'Данные и память', 'Кэш, загрузка, оперативная память', null, () => open('Данные и память', pageStorage)),
+      cell('sFolders', 'alt', 'Папки с чатами', 'Чаты по темам', null, () => open('Папки с чатами', pageFolders)),
+      cell('sDevices', 'cyan', 'Устройства', 'Активные сеансы', null, () => open('Устройства', pageSessions)),
+      cell('sLanguage', 'purple', 'Перевод', 'Переводчик и язык', null, () => open('Перевод', pageTranslate))),
     group(
-      menuRow('sparkle', 'Настройки Libre', null, () => open('Настройки Libre', pageLibre), 'libre'),
-      menuRow('history', 'История: удалённые и изменённые', null, () => open('История', pageHistory), 'libre'),
-      menuRow('download', 'Перенос с телефона', null, importFromPhone, 'libre'),
-      menuRow('link', 'Синхронизация: Telegram и Libre Cloud', null, () => open('Синхронизация', pageCloud), 'libre'),
-      menuRow('lock', 'Прокси и Tor', null, () => open('Прокси и Tor', pageProxy), 'libre')),
-    group(h('button', { class: 'set-row menu-row danger', onclick: logout }, h('span', { class: 'menu-ic' }, icon('logout', 22)), h('span', { class: 'menu-label' }, 'Выйти'))));
+      cell('sPremium', 'premium', 'Возможности Premium', null, 'без Premium', () => open('Возможности Premium', pagePremium)),
+      cell('sStars', 'stars', 'Кошелёк', null, '⭐ ' + starsText(), () => open('Кошелёк', walletPage)),
+      cell('sGift', 'orangeDeep', 'Подарки и NFT', null, null, () => open('Подарки и NFT', pageGifts))),
+    group(
+      cell('sHistory', 'gray', 'История: удалённые и изменённые', null, null, () => open('История', pageHistory)),
+      cell('link', 'blue', 'Синхронизация: Telegram и Libre Cloud', null, null, () => open('Синхронизация', pageCloud)),
+      cell('download', 'green', 'Перенос с телефона', null, null, importFromPhone),
+      cell('sProxy', 'cyan', 'Прокси и Tor', null, null, () => open('Прокси и Tor', pageProxy))),
+    group(cell('logout', 'red', 'Выйти', null, null, logout)));
   const seq = drawSeq;
   const info = await window.libre.info();
   if (seq !== drawSeq) return; // пока ждали, открыли другую страницу
@@ -432,7 +459,7 @@ function pageAppearance(box) {
     preview2,
     title('Тема'),
     group(
-      selectRow('Цветовая тема', state.settings.theme || 'tg', THEMES, (v) => setTheme(v)),
+      selectRow('Цветовая тема', state.settings.theme || 'night', THEMES, (v) => setTheme(v)),
       menuRow('brush', 'Свой интерфейс', null, () => open('Интерфейс', pageLook)),
       settingToggle('snow', 'Снег', 'Снежинки поверх фона переписки'),
       menuRow('image', 'Фон чатов', wallLabel(), () => openWallpaperPicker(0))),
@@ -483,7 +510,7 @@ function pagePremium(box) {
     ['image', 'Свои фоны чатов', 'Картинка, видео, цвет, градиент, живые фоны; свой фон для каждого чата', () => openWallpaperPicker(0)],
     ['gift', 'Подарки и коллекционные NFT', 'Витрина, улучшение, номера, крафт и передача — в Libre', () => open('Подарки и NFT', pageGifts)],
     ['emoji', 'Премиум-эмодзи и статусы', 'Видны в сообщениях, именах и реакциях у всех', null],
-    ['eye', 'Невидимое чтение и скрытый онлайн', 'Настройки Libre → Приватность Libre', () => open('Настройки Libre', pageLibre)],
+    ['eye', 'Невидимое чтение и скрытый онлайн', 'Настройки Libre → Режим призрака', () => open('Настройки Libre', pageLibre)],
     ['history', 'Удалённые и изменённые сообщения', 'Антиудаление и история правок', () => open('История', pageHistory)],
     ['folder', 'Папки и архив с PIN', 'Папки из аккаунта, замок на архив', null],
   ];
@@ -500,41 +527,123 @@ function pagePremium(box) {
 
 // ---------- Libre ----------
 
-async function pageLibre(box) {
-  for (const [t, items] of LIBRE_SECTIONS) {
-    box.append(title(t));
-    const rows = items.map(([k, label, sub]) => toggleRow(label, sub, state.settings[k], async (v, cb) => {
-      if (k === 'archiveLock' && v && !(await window.libre.pin.has())) {
-        if (!(await setPin())) { cb.checked = false; return; }
-      }
-      if (k === 'archiveLock' && !v && (await window.libre.pin.has())) {
-        const r = await modal({ title: 'Снять замок с архива', fields: [{ name: 'pin', label: 'PIN', type: 'password' }], ok: 'Снять' });
-        if (!r || !(await window.libre.pin.check(r.pin))) { if (r) toast('Неверный PIN', 'bad'); cb.checked = true; return; }
-      }
-      if (k === 'hideOnline' && v && state.settings.alwaysOnline) await setSetting('alwaysOnline', false);
-      if (k === 'alwaysOnline' && v && state.settings.hideOnline) await setSetting('hideOnline', false);
-      await setSetting(k, v);
-      if (k === 'archiveLock') lockArchive();
-      if (k === 'musicStatus' && !v) import('./player.js').then(({ player }) => player.restoreStatus());
-      if (k === 'hideOnline' || k === 'alwaysOnline') draw();
-    }));
-    if (t === 'Архив') {
-      rows.push(h('div', { class: 'set-row' }, h('div', {}, 'PIN архива'), h('div', { class: 'row-btns' },
-        h('button', { class: 'btn small', onclick: setPin }, 'Задать PIN'),
-        h('button', { class: 'btn small ghost', onclick: async () => {
-          if (!(await window.libre.pin.has())) return toast('PIN не задан');
-          const r = await modal({ title: 'Убрать PIN', fields: [{ name: 'pin', label: 'Текущий PIN', type: 'password' }], ok: 'Убрать', danger: true });
-          if (!r) return;
-          if (!(await window.libre.pin.check(r.pin))) return toast('Неверный PIN', 'bad');
-          await window.libre.pin.set(null);
-          await setSetting('archiveLock', false);
-          draw();
-          toast('PIN убран');
-        } }, 'Убрать'))));
+// строки-переходы разделов «Libre» — то, что на телефоне открывается отдельными экранами
+function libreLinks(id) {
+  const go = (t, page) => () => open(t, page);
+  return {
+    guard: [['Стереть следы', 'Копии удалённых сообщений и история правок на этом компьютере', clearTraces]],
+    look: [
+      ['Интерфейс', 'Акцент, шрифт, скругление пузырей и аватаров, иконка приложения', go('Интерфейс', pageLook)],
+      ['Тема и текст', 'Цветовая тема, снег и размер текста', go('Оформление', pageAppearance)],
+      ['Фон чатов', wallLabel(), () => openWallpaperPicker(0)],
+      ['Витрина подарков', 'Добавить любые подарки на свой профиль', openStore]],
+    social: [
+      ['Моя стена и клан', 'Записи, комментарии, достижения', () => emit('view', 'social')],
+      ['Облачная копия Libre', 'Настройки, темы и плейлисты вернутся на новом устройстве', go('Синхронизация', pageCloud)]],
+    music: [['Моя музыка', 'Плейлисты и любимые треки', () => emit('view', 'music')]],
+    other: [
+      ['Перевод без Premium', 'Перевод чатов через Google или Яндекс', go('Перевод', pageTranslate)],
+      ['Прокси и Tor', 'Подключение через прокси, VPN или Tor', go('Прокси и Tor', pageProxy)]],
+    device: [
+      ['История', 'Удалённые и изменённые сообщения', go('История', pageHistory)],
+      ['Перенос с телефона', 'Настройки и плейлисты из Libre для Android', importFromPhone]],
+  }[id] || [];
+}
+
+const linkRow = ([label, sub, fn]) => h('button', { class: 'set-row menu-row', onclick: fn },
+  h('span', { class: 'cell-text' }, h('span', { class: 'menu-label' }, label), sub ? h('span', { class: 'cell-sub' }, sub) : null), h('span', { class: 'menu-chev' }, icon('arrow', 20)));
+
+function libreToggle([k, label, sub], section) {
+  return toggleRow(label, section ? section + ' · ' + sub : sub, state.settings[k], async (v, cb) => {
+    if (k === 'archiveLock' && v && !(await window.libre.pin.has())) {
+      if (!(await setPin())) { cb.checked = false; return; }
     }
-    box.append(group(rows));
+    if (k === 'archiveLock' && !v && (await window.libre.pin.has())) {
+      const r = await modal({ title: 'Снять замок с архива', fields: [{ name: 'pin', label: 'PIN', type: 'password' }], ok: 'Снять' });
+      if (!r || !(await window.libre.pin.check(r.pin))) { if (r) toast('Неверный PIN', 'bad'); cb.checked = true; return; }
+    }
+    if (k === 'hideOnline' && v && state.settings.alwaysOnline) await setSetting('alwaysOnline', false);
+    if (k === 'alwaysOnline' && v && state.settings.hideOnline) await setSetting('hideOnline', false);
+    await setSetting(k, v);
+    if (k === 'archiveLock') lockArchive();
+    if (k === 'musicStatus' && !v) import('./player.js').then(({ player }) => player.restoreStatus());
+    syncToggles();
+  });
+}
+
+// зависимые переключатели («онлайн», «Невидимка») обновляются на месте, чтобы анимация не обрывалась
+function syncToggles() {
+  document.querySelectorAll('#settings-body [data-k] input').forEach((cb) => { cb.checked = !!state.settings[cb.closest('[data-k]').dataset.k]; });
+  const g = document.querySelector('#settings-body .ghost-card input');
+  if (g) g.checked = ghostOn();
+}
+const keyed = (it, section) => { const r = libreToggle(it, section); r.dataset.k = it[0]; return r; };
+
+// «Невидимка» одним нажатием (PrizmaSettingsActivity.ghostCard)
+const GHOST_KEYS = ['hideOnline', 'hideTyping', 'invisibleRead'];
+const ghostOn = () => GHOST_KEYS.every((k) => state.settings[k]);
+function ghostCard() {
+  const cb = h('input', { type: 'checkbox', checked: ghostOn() });
+  cb.addEventListener('change', async () => {
+    const v = cb.checked;
+    for (const k of GHOST_KEYS) await setSetting(k, v);
+    if (v && state.settings.alwaysOnline) await setSetting('alwaysOnline', false);
+    syncToggles();
+  });
+  return h('label', { class: 'ghost-card' },
+    h('span', { class: 'cell-text' }, h('b', {}, 'Невидимка'), h('span', {}, 'Одним нажатием: без онлайна, «печатает» и прочтений')),
+    h('span', { class: 'switch' }, cb, h('span')));
+}
+
+// Главный экран «Libre»: поиск по настройкам и плитки разделов
+async function pageLibre(box) {
+  const field = h('input', { type: 'text', placeholder: 'Найти настройку', spellcheck: 'false', autocomplete: 'off' });
+  const home = h('div', { class: 'libre-home' });
+  const results = h('div', { class: 'libre-results', hidden: true });
+  const at = (id) => { const s = LIBRE_SECTIONS.find((x) => x[0] === id); return tile(s[3], s[1], s[2], () => open(s[1], (b) => libreSection(b, id))); };
+  home.append(
+    title('Приватность'), at('device'), at('ghost'), at('guard'),
+    title('Персонализация'), at('look'), at('social'), at('music'),
+    title('Дополнительно'), at('other'));
+  field.addEventListener('input', () => {
+    const q = field.value.trim().toLowerCase();
+    home.hidden = !!q;
+    results.hidden = !q;
+    clear(results);
+    if (!q) return;
+    const hit = (a, b) => a.toLowerCase().includes(q) || (b || '').toLowerCase().includes(q);
+    const rows = LIBRE_SECTIONS.flatMap(([id, name, , , items]) => [
+      ...items.filter((i) => hit(i[1], i[2])).map((i) => keyed(i, name)),
+      ...libreLinks(id).filter((l) => hit(l[0], l[1])).map((l) => linkRow([l[0], name + (l[1] ? ' · ' + l[1] : ''), l[2]]))]);
+    results.append(rows.length ? group(rows) : h('p', { class: 'libre-none' }, 'Такой настройки нет. Попробуйте другое слово.'));
+  });
+  const seq = drawSeq;
+  box.append(h('label', { class: 'libre-search' }, icon('sSearch', 24), field), home, results);
+  const info = await window.libre.info();
+  if (seq === drawSeq) home.append(h('p', { class: 'libre-ver' }, 'Libre ' + info.version));
+}
+
+function libreSection(box, id) {
+  const [, , , , items] = LIBRE_SECTIONS.find((x) => x[0] === id);
+  if (id === 'ghost') box.append(ghostCard());
+  const rows = [...items.map((i) => keyed(i)), ...libreLinks(id).map(linkRow)];
+  if (id === 'guard') {
+    rows.push(h('div', { class: 'set-row' }, h('div', {}, 'PIN архива'), h('div', { class: 'row-btns' },
+      h('button', { class: 'btn small', onclick: setPin }, 'Задать PIN'),
+      h('button', { class: 'btn small ghost', onclick: async () => {
+        if (!(await window.libre.pin.has())) return toast('PIN не задан');
+        const r = await modal({ title: 'Убрать PIN', fields: [{ name: 'pin', label: 'Текущий PIN', type: 'password' }], ok: 'Убрать', danger: true });
+        if (!r) return;
+        if (!(await window.libre.pin.check(r.pin))) return toast('Неверный PIN', 'bad');
+        await window.libre.pin.set(null);
+        await setSetting('archiveLock', false);
+        draw();
+        toast('PIN убран');
+      } }, 'Убрать'))));
   }
-  box.append(hint('Цветные метки чатов: правая кнопка по чату → «Цветная метка». Видны только вам.'));
+  box.append(group(rows));
+  if (LIBRE_HINTS[id]) box.append(hint(LIBRE_HINTS[id]));
+  if (id === 'look') box.append(hint('Цветные метки чатов: правая кнопка по чату → «Цветная метка». Видны только вам.'));
 }
 
 // Экран «История» (PrizmaHistoryActivity): удалённые собеседниками и изменённые сообщения.
@@ -593,7 +702,7 @@ function pageLook(box) {
     h('div', { class: 'tp-msg out' }, 'Как в Telegram, только с Libre ✨'));
   appendAll(box, preview2,
     title('Тема'),
-    group(selectRow('Цветовая тема', state.settings.theme || 'tg', THEMES, async (v) => { await setTheme(v); })),
+    group(selectRow('Цветовая тема', state.settings.theme || 'night', THEMES, async (v) => { await setTheme(v); })),
     title('Цвет акцента'),
     group(h('div', { class: 'set-row col' }, swatches(ACCENTS, L.accent, (v) => redraw({ accent: v })))),
     title('Цвет моих сообщений'),

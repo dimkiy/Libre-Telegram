@@ -25,7 +25,7 @@ export const state = {
 
 export async function loadSettings() {
   state.settings = (await window.libre.get('settings')) || {};
-  document.documentElement.dataset.theme = state.settings.theme || 'dark';
+  document.documentElement.dataset.theme = state.settings.theme || 'night';
 }
 
 export async function setSetting(k, v) {

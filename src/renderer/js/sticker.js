@@ -1,7 +1,8 @@
 // Стикеры любого формата: WEBP, WEBM и анимированные TGS (Lottie), как в Telegram.
-// TGS — это JSON анимации, сжатый gzip; распаковываем средствами Chromium и рисуем lottie-web.
+// TGS — это JSON анимации, сжатый gzip; распаковываем средствами Chromium и рисуем в tgs.js.
 import { h, fileUrl, loopVideo } from './util.js';
 import { download, td } from './state.js';
+import { playClip, trim } from './tgs.js';
 
 const tgsCache = new Map(); // путь -> Promise<данные анимации>
 let observer = null;
@@ -10,7 +11,7 @@ const tracked = new Set();
 // Анимация живёт, только пока стикер на экране: вне экрана Lottie уничтожается целиком (SVG-узлы и кадры),
 // при возврате создаётся заново из кэша. Одновременно — не больше MAX_LIVE анимаций.
 // У премиум-эмодзи свой лимит: в посте канала их бывает по 20–40, и они не должны «съедать» место стикеров.
-const LIMIT = { sticker: 30, emoji: 80 };
+const LIMIT = { sticker: 30, emoji: 200 };
 const liveBy = { sticker: 0, emoji: 0 };
 const poolOf = (el) => (el.__pool === 'emoji' ? 'emoji' : 'sticker');
 const full = (el) => liveBy[poolOf(el)] >= LIMIT[poolOf(el)];
@@ -29,15 +30,16 @@ function visibility() {
 
 function start(holder) {
   if (holder.__anim || !holder.__path || full(holder)) return;
-  tgsData(holder.__path).then((data) => {
-    // пока грузились данные, стикер мог уйти с экрана или окно свернули
-    if (holder.__anim || !holder.isConnected || !seen.has(holder) || document.hidden || full(holder)) return;
-    liveBy[poolOf(holder)]++;
-    holder.__anim = window.lottie.loadAnimation({ container: holder, renderer: 'svg', loop: holder.__loop, autoplay: holder.__autoplay !== false, animationData: data, rendererSettings: { preserveAspectRatio: 'xMidYMid meet', progressiveLoad: true } });
-    holder.parentElement?.classList.add('has-tgs');
-    holder.parentElement?.querySelector('.st-thumb')?.remove();
-    holder.__onstart?.();
-  }).catch(() => {});
+  liveBy[poolOf(holder)]++;
+  holder.__anim = playClip(holder, holder.__path, () => tgsData(holder.__path), {
+    loop: holder.__loop, autoplay: holder.__autoplay !== false,
+    tint: !!holder.closest('.repaint'),
+    onfirst: () => {
+      holder.parentElement?.classList.add('has-tgs');
+      holder.parentElement?.querySelector('.st-thumb')?.remove();
+      holder.__onstart?.();
+    },
+  });
 }
 
 function stop(holder) {
@@ -111,7 +113,6 @@ export function emojiTgs(box, path, { autoplay = true } = {}) {
 
 // возобновить или остановить все анимации при сворачивании окна
 document.addEventListener('visibilitychange', () => {
-  document.querySelectorAll('.tgs').forEach((el) => { if (el.__anim && el.__autoplay !== false) document.hidden ? el.__anim.pause() : el.__anim.play(); });
   if (!document.hidden) for (const el of seen) { if (el.isConnected && !el.__anim) start(el); }
 });
 // перешли на другой чат — анимации старого освобождаем сразу
@@ -180,6 +181,7 @@ export function reactionIcon(emoji, size = 18) {
 export function trimStickers() {
   tgsCache.clear();
   animCache.clear();
+  trim(0);
   for (const el of tracked) {
     if (!el.isConnected) { stop(el); observer?.unobserve(el); tracked.delete(el); }
   }

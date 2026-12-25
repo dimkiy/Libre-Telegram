@@ -1,4 +1,6 @@
 // Иконки Material — те же, что в Telegram для Android и Libre (24×24).
+import { ICONS } from '../design/android.js';
+
 const P = {
   chat: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z',
   music: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
@@ -67,13 +69,31 @@ P.sticker = 'M18 3H6C4.34 3 3 4.34 3 6v12c0 1.66 1.34 3 3 3h9l6-6V6c0-1.66-1.34-
 
 const NS = 'http://www.w3.org/2000/svg';
 
+// Иконки Libre для Android (design/android.js, собраны из res/drawable): вектор — как есть, растровые — маской цвета текста.
+// Чего в Android нет отдельной картинкой, берём из Material (P).
 export function icon(name, size = 24) {
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
+  const a = ICONS[name];
+  svg.setAttribute('viewBox', a?.v || '0 0 24 24');
   svg.setAttribute('width', size);
   svg.setAttribute('height', size);
   svg.setAttribute('class', 'ic');
   svg.setAttribute('aria-hidden', 'true');
+  if (a?.i) {
+    svg.classList.add('ic-img');
+    svg.style.setProperty('--ic', `url("${a.i}")`);
+    return svg;
+  }
+  if (a) {
+    for (const q of a.p) {
+      const p = document.createElementNS(NS, 'path');
+      const at = { d: q.d, fill: q.f ? 'currentColor' : 'none', 'fill-opacity': q.f, 'fill-rule': q.e ? 'evenodd' : undefined, transform: q.t,
+        stroke: q.s ? 'currentColor' : undefined, 'stroke-opacity': q.s, 'stroke-width': q.w, 'stroke-linecap': q.c, 'stroke-linejoin': q.j };
+      for (const [k, v] of Object.entries(at)) if (v !== undefined) p.setAttribute(k, v);
+      svg.append(p);
+    }
+    return svg;
+  }
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', P[name] || P.more);
   path.setAttribute('fill', 'currentColor');
@@ -106,3 +126,4 @@ P.wallet = 'M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .
 P.card = 'M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z';
 P.brush = 'M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z';
 P.upload = 'M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z';
+P.bookmarkFill = 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z';

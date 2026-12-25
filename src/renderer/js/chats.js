@@ -95,7 +95,7 @@ export function initChats() {
     }
   }, 250));
 
-  const rerender = schedule(render);
+  const rerender = schedule(render, 160);
   const repaint = schedule(() => paint(box, true));
   box.addEventListener('scroll', repaint, { passive: true });
   new ResizeObserver(repaint).observe(box);
@@ -138,12 +138,16 @@ export function initChats() {
   setInterval(refreshLibreStatus, 120_000);
 }
 
-function schedule(fn) {
+function schedule(fn, gap = 0) {
+  // при синхронизации обновления сыплются сотнями: список перерисовываем не чаще 6 раз в секунду
   let q = false;
+  let last = 0;
   return () => {
     if (q) return;
     q = true;
-    requestAnimationFrame(() => { q = false; fn(); });
+    const run = () => { q = false; last = performance.now(); fn(); };
+    const wait = gap - (performance.now() - last);
+    if (wait > 0) setTimeout(run, wait); else requestAnimationFrame(run);
   };
 }
 
@@ -275,12 +279,12 @@ function render() {
 // Виртуальный список: в DOM только видимые строки (+запас), остальное — пустые отступы нужной высоты.
 // Раньше каждое обновление пересоздавало до 400 строк с аватарками и эмодзи-статусами.
 let shown = [];
-let rowH = 72;
+let rowH = 70;
 let painted = '';
 function paint(box = document.getElementById('chatlist'), onlyIfMoved = false) {
   const chats = shown;
   const hideNames = list === ARCHIVE && state.settings.archiveHideNames;
-  rowH = document.body.dataset.density === 'compact' ? 58 : 72;
+  rowH = document.body.dataset.density === 'compact' ? 58 : 70;
   const top = box.scrollTop;
   const view = box.clientHeight || 900;
   const from = Math.max(0, Math.floor(top / rowH) - 6);
@@ -307,7 +311,7 @@ function row(c, hideName) {
   } else if (lm?.is_outgoing && !isMe) who = 'Вы';
   const unread = c.unread_count || (c.is_marked_as_unread ? ' ' : 0);
   const draft = c.draft_message?.content?.text?.text;
-  const av = isMe ? h('div', { class: 'avatar saved', style: { width: '54px', height: '54px' } }, icon('bookmark', 26)) : avatar(c, 54);
+  const av = isMe ? h('div', { class: 'avatar saved', style: { width: '52px', height: '52px' } }, icon('bookmarkFill', 26)) : avatar(c, 52);
   const label = dialogColors[c.id];
   return h('div', { class: 'chat-row' + (c.id === selectedId ? ' on' : ''), 'data-chat': c.id, style: label ? { '--label': label } : null },
     label ? h('span', { class: 'dialog-label' }) : null,
@@ -321,7 +325,7 @@ function row(c, hideName) {
       h('div', { class: 'chat-bottom' },
         h('span', { class: 'chat-prev' },
           draft ? [h('span', { class: 'draft' }, 'Черновик: '), draft] : [who ? h('span', { class: 'who' }, who + ': ') : null, hideName ? '…' : richPreview(lm)]),
-        chatPinned(c, list) && !unread ? h('span', { class: 'pin' }, icon('pin', 17)) : null,
+        chatPinned(c, list) && !unread ? h('span', { class: 'pin' }, icon('pinList', 17)) : null,
         c.unread_mention_count ? h('span', { class: 'badge mention' }, '@') : null,
         unread ? h('span', { class: 'badge' + (chatMuted(c) ? ' grey' : '') }, String(unread).trim() || '') : null)));
 }
@@ -431,7 +435,7 @@ async function paintEmoji(box, st) {
   const still = (p) => repaint ? h('span', { class: 'ce-mask', style: { maskImage: `url("${fileUrl(p)}")`, webkitMaskImage: `url("${fileUrl(p)}")` } }) : h('img', { src: fileUrl(p), alt: st.emoji || '', draggable: 'false' });
   // превью, пока грузится основной файл (у .tgs оно бывает тоже .tgs — такое не годится для <img>)
   const th = st.thumbnail;
-  if (th?.file && !/Tgs|Webm|Mpeg4/.test(th.format?._ || '')) download(th.file, 5).then((p) => { if (p && !box.querySelector('.tgs svg, video, img:not(.ce-ph), .ce-mask:not(.ce-ph)')) ph(still(p)); });
+  if (th?.file && !/Tgs|Webm|Mpeg4/.test(th.format?._ || '')) download(th.file, 5).then((p) => { if (p && !box.querySelector('.tgs canvas, video, img:not(.ce-ph), .ce-mask:not(.ce-ph)')) ph(still(p)); });
   else if (!box.querySelector('.ce-ph') && st.emoji) ph(h('span', {}, st.emoji));
   const p = await download(st.sticker, 4);
   if (!p) return;

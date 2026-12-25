@@ -482,7 +482,7 @@ function initBar() {
       default: break;
     }
   });
-  seek.addEventListener('input', () => { dragging = true; cur.textContent = duration((seek.value / 1000) * (player.audio.duration || 0)); });
+  seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--p', seek.value / 10 + '%'); cur.textContent = duration((seek.value / 1000) * (player.audio.duration || 0)); });
   seek.addEventListener('change', () => { player.seek(seek.value / 1000); dragging = false; });
   vol.value = player.audio.volume;
   vol.addEventListener('input', () => player.setVolume(Number(vol.value)));
@@ -520,6 +520,7 @@ function initBar() {
     if (!dragging) {
       cur.textContent = duration(player.audio.currentTime);
       seek.value = d ? Math.round((player.audio.currentTime / d) * 1000) : 0;
+      seek.style.setProperty('--p', seek.value / 10 + '%');
     }
   });
   player.init().then(() => { vol.value = player.audio.volume; });

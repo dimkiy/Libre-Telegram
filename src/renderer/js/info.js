@@ -50,7 +50,7 @@ async function show({ chatId, userId }) {
   current = { chatId: chat?.id, userId };
   headBox = h('div', { class: 'info-head' });
   const body = h('div', { class: 'info-body' });
-  panel = h('aside', { class: 'info-panel', role: 'dialog', 'aria-label': 'Информация' },
+  panel = h('aside', { class: 'info-panel', 'data-user': userId || '', role: 'dialog', 'aria-label': 'Информация' },
     h('header', { class: 'actionbar info-bar' },
       h('button', { class: 'icon-btn', title: 'Закрыть (Esc)', onclick: close }, icon('close')),
       h('div', { class: 'ab-title' }, userId ? 'Информация' : isChannel(chat) ? 'О канале' : 'О группе')),

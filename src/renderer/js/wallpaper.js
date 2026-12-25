@@ -1,6 +1,7 @@
 // Фон чатов — порт PrizmaWallpaper / PrizmaChatWallpaper / PrizmaVideoWallpaper.
 // Общий фон в настройках и свой фон для отдельного чата; снег рисуется поверх.
 import { h, clear, fileUrl, toast } from './util.js';
+import { onActive } from './active.js';
 import { state, on, setSetting } from './state.js';
 
 // живые градиенты Android-версии (PALETTES / PALETTE_NAMES)
@@ -174,3 +175,6 @@ export function colorField(label, value, onInput) {
 export function toggleRow(label, on2, onChange) {
   return h('label', { class: 'wp-toggle' }, h('input', { type: 'checkbox', checked: on2, onchange: (e) => onChange(e.target.checked) }), h('span', {}, label));
 }
+
+// видео-фон не декодируем, пока окно не активно
+onActive((on) => document.querySelectorAll('#wallpaper video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause())));

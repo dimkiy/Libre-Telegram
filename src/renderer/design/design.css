@@ -1,0 +1,193 @@
+/* Оформление Libre для Android. Размеры и цвета — из исходников ветки main:
+   PrizmaShape, PrizmaGlass, PrizmaSwitch, PrizmaPopup, PrizmaMiniPlayer, PrizmaGlassBar, PrizmaSettingsActivity,
+   MainTabsLayout, GlassTabView, SettingsActivity, DialogCell, FilterTabsView, ChatInputViewsContainer. */
+
+/* темы Telegram Desktop и AMOLED не знают новых переменных — берут их из своих цветов */
+:where(:root) {
+  --bg: var(--window-gray); --cardsolid: var(--card); --menu-text: var(--name); --menu-icon: var(--ab-icon);
+  --glass-tabs: var(--search-bg, #232324); --glass-top: var(--search-bg, #232324); --tab-sel: var(--libre); --tab-off: var(--ab-sub);
+  --folder-on: var(--blue-text); --folder-off: var(--ab-sub); --folder-line: var(--blue-text); --on-libre: #fff; --on-tab: #fff;
+  --rim-top: rgba(255, 255, 255, .024); --rim-bottom: rgba(255, 255, 255, .067);
+  --pill-top: rgba(128, 128, 128, .16); --pill-bottom: rgba(128, 128, 128, .08); --pill-shadow: transparent;
+  --sw-track: rgba(128, 128, 128, .25); --sw-edge: rgba(128, 128, 128, .5); --sw-thumb: rgba(128, 128, 128, .5); --icon-border: none;
+}
+[data-theme="amoled"] { --window-gray: #000; --libre: #229af0; --blue-text: #64b5ef; --cardsolid: #181819; --card: #181819; --libre-bg: #000; }
+
+.ic-img { background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+
+/* лист (PrizmaShape): два больших угла и два по 0.3 от них */
+.set-group, .me-card, .profile-card { border-radius: 32px 9.6px; background: var(--cardsolid); box-shadow: none; }
+.pl-card, .ach, .post, .eq-bands, .theme-preview { border-radius: 24px 7.2px; box-shadow: none; }
+.modal, .auth-card { border-radius: 30px 9px; }
+
+/* ---------- переключатель (PrizmaSwitch, 50×30) ---------- */
+.switch span { width: 50px; height: 30px; border-radius: 0; background: linear-gradient(var(--sw-track), var(--sw-track)) center / 100% 3px no-repeat; }
+.switch input:checked + span { background: linear-gradient(var(--sw-track), var(--sw-track)) center / 100% 3px no-repeat; }
+.switch span::before { content: ""; position: absolute; left: 0; top: 13.5px; height: 3px; width: 12.6px; border-radius: 1.5px; background: var(--sw-on, var(--libre)); transition: width var(--sp-knob); }
+.switch input:checked + span::before { width: 37.4px; }
+.switch span::after { left: 3.3px; top: 5.7px; width: 18.6px; height: 18.6px; background: var(--sw-thumb); box-shadow: inset 0 0 0 1.3px var(--sw-edge); transform: none;
+  transition: left var(--sp-knob), top var(--sp-knob), width var(--sp-knob), height var(--sp-knob), background .2s, box-shadow .2s; }
+.switch input:checked + span::after { left: 25.7px; top: 3.3px; width: 23.4px; height: 23.4px; transform: none; box-shadow: none;
+  background: radial-gradient(circle, var(--sw-dot, var(--on-libre)) 2.8px, transparent 3.3px), var(--sw-on, var(--libre)); }
+.switch input:focus-visible + span { outline: 2px solid var(--libre); outline-offset: 3px; border-radius: 15px; }
+.switch:active span::after, label:active > .switch span::after { width: 24px; }
+.switch:active input:checked + span::after, label:active > .switch input:checked + span::after { width: 29px; left: 20.1px; }
+
+/* ---------- список чатов ---------- */
+#sidebar { background: var(--window); }
+.side-head { height: 54px; padding: 0 10px 0 6px; }
+.search-field { height: 42px; border-radius: 20px; background: var(--glass-top); box-shadow: inset 0 .5px 0 var(--rim-top), inset 0 -.5px 0 var(--rim-bottom); padding: 0 6px 0 12px; gap: 10px; }
+.search-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--libre); }
+.folder-tabs { gap: 0; height: 36px; margin: 2px 10px 6px; padding: 0 4px; border-radius: 18px; background: var(--glass-top); box-shadow: inset 0 .5px 0 var(--rim-top), inset 0 -.5px 0 var(--rim-bottom); align-items: center; }
+.folder-tabs button { height: 28px; padding: 0 12.5px; border-radius: 14px; font-size: 14px; color: var(--folder-off); transition: color .2s, background .2s; }
+.folder-tabs button:hover { color: var(--folder-on); }
+.folder-tabs button.on { color: var(--folder-on); background: color-mix(in srgb, var(--folder-line) 19%, transparent); }
+.folder-tabs button.on::after { display: none; }
+.folder-tabs .badge { min-width: 17.3px; height: 17.3px; border-radius: 7px; padding: 0 5px; font-size: 11px; }
+.stories { border-bottom: 0; }
+.chat-row { height: 70px; gap: 13px; padding: 0 14px 0 11px; }
+.chat-row::after { display: none; }
+.chat-title { font-size: 17px; }
+.chat-prev { font-size: 15px; }
+.pin { transform: none; }
+#chatlist { padding-bottom: 80px; }
+
+/* ---------- нижняя панель (MainTabsLayout: высота 56, отступ 8, скругление 28) ---------- */
+#dock { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0 auto; width: max-content; max-width: calc(100% - 16px); height: 56px; padding: 4px; display: flex; z-index: 4; border-radius: 28px;
+  background: color-mix(in srgb, var(--glass-tabs) 96%, transparent);
+  box-shadow: inset 0 .5px 0 var(--rim-top), inset 0 -.5px 0 var(--rim-bottom), 0 1px 6px rgba(0, 0, 0, .14), 0 6px 22px rgba(0, 0, 0, .18); }
+#dock button { position: relative; width: 56px; height: 48px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--tab-off); overflow: hidden; border-radius: 24px;
+  transition: width .34s cubic-bezier(.22, 1.04, .32, 1); }
+#dock button::before { content: ""; position: absolute; inset: 2px 1px; border-radius: 22px; background: var(--tab-sel); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .33); opacity: 0; transform: scale(.8); transition: opacity .2s, transform .34s cubic-bezier(.22, 1.04, .32, 1); }
+#dock button.on { width: 118px; color: var(--on-tab); }
+#dock button.on::before { opacity: 1; transform: none; }
+#dock i { position: relative; width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+#dock i canvas { display: block; width: 24px; height: 24px; }
+#dock span { position: relative; font-size: 13px; font-weight: 500; white-space: nowrap; max-width: 0; opacity: 0; margin-left: 0; transition: max-width .34s cubic-bezier(.22, 1.04, .32, 1), opacity .2s, margin .34s; }
+#dock button.on span { max-width: 80px; opacity: 1; margin-left: 7px; }
+#dock button:active i { transform: scale(.9); }
+#dock button:focus-visible { outline: 2px solid var(--libre); }
+#dock .avatar { font-size: 10px !important; }
+
+/* ---------- меню (PrizmaPopup) ---------- */
+.ctx { min-width: 250px; padding: 8px 0; border-radius: 28px 8.4px; background: #24252b; color: #f2f1ee; backdrop-filter: none; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); max-height: calc(100vh - 46px); overflow-y: auto; scrollbar-width: none;
+  transform-origin: 0 0; animation: popup var(--sp-menu); --g-text: #f2f1ee; --g-text2: #f2f1ee; --line: rgba(255, 255, 255, .08); --card2: rgba(255, 255, 255, .08); }
+@keyframes popup { from { transform: scale(.9, .55); opacity: 0; } 30% { opacity: 1; } }
+.ctx .ctx-item { height: clamp(33px, calc((100vh - 130px) / var(--n, 1)), 46px); gap: 14px; padding: 0 14px 0 16px !important; border-radius: 0; font-size: 15.5px; flex: none; animation: popup-row var(--sp-row) backwards; animation-delay: calc(var(--i, 0) * 18ms); }
+@keyframes popup-row { from { transform: translateY(-10px); opacity: 0; } }
+.ctx-item svg { width: 24px; height: 24px; color: inherit; }
+.ctx-noic { width: 24px; }
+.ctx .ctx-item.danger, .ctx-item.danger svg { color: #ff6b6b; }
+.ctx-reactions { padding: 2px 10px 6px; }
+
+/* ---------- шапки разделов (PrizmaGlassBar) ---------- */
+.page-head { min-height: 56px; padding: 8px 12px; gap: 14px; }
+.page-head h1, .feed-title b { font-size: 18px; font-weight: 700; }
+.page-head > .icon-btn, .page-head .page-back, .feed-head .icon-btn { width: 40px; height: 40px; border-radius: 16px; margin: 0; color: var(--ab-title); background: color-mix(in srgb, var(--cardsolid) 82%, transparent); box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.glass-bar { background: color-mix(in srgb, var(--libre-bg) 96%, transparent); box-shadow: none; }
+.pill-tabs { background: var(--cardsolid); box-shadow: none; }
+.pill-tabs button { font-size: 13px; font-weight: 700; padding: 8px 15px; border-radius: 17px; }
+.pill-tabs button.on { color: var(--on-libre); }
+.btn.primary { color: var(--on-libre); }
+.page-body { padding: 6px 14px 96px; }
+.page-body.narrow { padding-inline: max(14px, calc((100% - 640px) / 2)); }
+.page-body.narrow > * { max-width: none; }
+
+/* фон разделов — ровный windowBackgroundGray, заголовки групп — цветом акцента */
+.libre-page::before { display: none; }
+.libre-page h3 { font-size: 14px; font-weight: 700; color: var(--libre); text-transform: none; letter-spacing: 0; }
+
+/* ---------- настройки ---------- */
+#settings-body h3 { font-size: 14px; font-weight: 700; color: var(--libre); margin: 0; padding: 14px 12px 8px; }
+#settings-body .set-page > .set-group + .set-group { margin-top: 12px; }
+.set-row { position: relative; padding: 13px 16px 13px 18px; border-bottom: 0; font-size: 16px; }
+.set-row + .set-row::before { content: ""; position: absolute; left: 18px; right: 0; top: 0; height: 1px; background: var(--line); }
+.set-row .small { font-size: 13px; margin-top: 2px; }
+.set-hint { font-size: 12.5px; margin: 10px 14px 0 !important; }
+label.set-row { cursor: pointer; }
+label.set-row:hover, .menu-row:hover { background: var(--selector); }
+.menu-row { font-size: 16px; }
+.menu-ic { color: var(--ab-title); }
+.menu-chev { color: var(--gray-text); }
+.tg-me { margin-bottom: 12px; }
+.tg-me:hover { background: color-mix(in srgb, var(--cardsolid) 94%, var(--ab-title)); }
+
+/* SettingsActivity.SettingCell */
+.cell { height: 50px; padding: 0 20px 0 18px; gap: 18px; }
+.cell.two { height: 56px; }
+.cell + .cell::before { left: 64px; }
+.cell-ic { position: relative; width: 28px; height: 28px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(var(--a), var(--b)); }
+.cell-ic::after { content: ""; position: absolute; inset: 0; border-radius: 10px; padding: 1px; background: var(--icon-border); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+.cell-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.cell-text > * { overflow: hidden; text-overflow: ellipsis; }
+.cell-sub { font-size: 13px; color: var(--gray-text); }
+.cell .cell-sub { white-space: nowrap; }
+.cell-value { color: var(--blue-text); flex: none; }
+
+/* PrizmaSettingsActivity: поиск, плитки, «Невидимка» */
+.libre-search { display: flex; align-items: center; gap: 8px; height: 48px; margin-bottom: 12px; padding: 0 14px 0 14px; border-radius: 24px 7.2px; background: var(--cardsolid); color: var(--gray-text); }
+.libre-search input:not([type=checkbox]):not([type=range]):not([type=color]) { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; box-shadow: none; padding: 0; font-size: 16px; color: var(--ab-title); }
+.libre-tile { width: 100%; min-height: 54px; margin-bottom: 5px; padding: 8px 16px; border: 0; border-radius: 19px 5.7px; background: var(--cardsolid); color: var(--ab-title); display: flex; align-items: center; gap: 14px; transition: transform var(--sp-release), background .15s; animation: tile-in var(--sp-row) backwards; }
+.libre-tile:hover { background: color-mix(in srgb, var(--cardsolid) 94%, var(--ab-title)); }
+.libre-tile:active { transform: scale(.97); }
+.libre-tile .menu-label { font-size: 16px; flex: none; }
+.tile-chev { font-size: 22px; color: var(--gray-text); line-height: 1; }
+@keyframes tile-in { from { transform: translateY(8px); opacity: 0; } }
+.libre-ver, .libre-none { text-align: center; font-size: 13px; color: var(--gray-text); padding: 10px 0; margin: 0; }
+.libre-none { font-size: 14px; padding-top: 30px; }
+.ghost-card { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 16px 16px 16px 18px; border-radius: 34px 10.2px; cursor: pointer; color: #d9d3f8; background: linear-gradient(135deg, #342e56, #1a1822);
+  --sw-on: #ab9fef; --sw-dot: #140e34; --sw-track: rgba(255, 255, 255, .15); --sw-thumb: rgba(255, 255, 255, .55); --sw-edge: rgba(255, 255, 255, .45); }
+.ghost-card b { font-size: 20px; }
+.ghost-card .cell-text span { font-size: 13px; opacity: .7; white-space: normal; }
+
+/* ---------- переписка ---------- */
+#chat-head, #pinned-bar { box-shadow: none; }
+#pinned-bar { background: var(--top-panel, var(--actionbar)); }
+.msg.in .bubble:not(.bare) { box-shadow: 0 1px 1px rgba(0, 0, 0, .1); }
+/* поле ввода: плавающая «пилюля», скругление 22, отступ снизу 9 (ChatInputViewsContainer) */
+#composer, #composer-readonly { margin: 0 9px 9px; border-radius: 22px; padding: 0 2px; min-height: 44px; background: color-mix(in srgb, var(--panel) 96%, transparent);
+  box-shadow: inset 0 .5px 0 var(--pill-top), inset 0 -.5px 0 var(--pill-bottom), 0 0 3px var(--pill-shadow); }
+#composer-readonly { padding: 12px; }
+#composer-input { padding: 11px 4px; }
+#reply-bar { margin: 0 9px 5px; border-radius: 18px; background: color-mix(in srgb, var(--panel) 96%, transparent); box-shadow: inset 0 .5px 0 var(--pill-top), inset 0 -.5px 0 var(--pill-bottom), 0 0 3px var(--pill-shadow); }
+
+/* ---------- мини-плеер (PrizmaMiniPlayer: высота 58) ---------- */
+#player-bar { height: 58px; padding: 0 8px 4px 10px; border-radius: 26px 7.8px; background: #22242b; color: #f2f1ee; backdrop-filter: none; box-shadow: 0 8px 26px rgba(0, 0, 0, .35); --g-text: #f2f1ee; --g-text2: rgba(242, 241, 238, .65); --card2: rgba(255, 255, 255, .08); }
+.pb-left { gap: 11px; }
+.pb-cover { width: 38px; height: 38px; }
+.pb-cover .cover-img, .pb-cover:empty { border-radius: 14px 4.2px; }
+.pb-title { font-size: 15px; font-weight: 700; }
+.pb-artist { font-size: 12.5px; }
+.pb-center { position: static; }
+.pb-btns .round-btn.big { width: 42px; height: 36px; border-radius: 18px; background: #f2f1ee; color: #22242b; }
+.pb-btns .icon-btn { width: 36px; height: 44px; }
+.pb-right .icon-btn { width: 32px; height: 44px; }
+.pb-vol { accent-color: #f2f1ee; }
+.pb-btns .icon-btn.on, .pb-right .icon-btn.on { color: #f2f1ee; background: rgba(255, 255, 255, .1); border-radius: 12px; }
+.pb-seekrow { position: absolute; left: 12px; right: 12px; bottom: 2px; width: auto; height: 9px; font-size: 10px; line-height: 9px; }
+.pb-seek { -webkit-appearance: none; appearance: none; height: 9px; background: transparent; }
+.pb-seek::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(#f2f1ee, #f2f1ee) 0 / var(--p, 0%) 100% no-repeat, rgba(242, 241, 238, .22); }
+.pb-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 9px; height: 9px; margin-top: -3px; border-radius: 50%; background: #f2f1ee; opacity: 0; transition: opacity .15s; }
+#player-bar:hover .pb-seek::-webkit-slider-thumb { opacity: 1; }
+body.has-player #view-chats #chat { padding-bottom: 74px; }
+
+/* ---------- лента (PrizmaPostCell) ---------- */
+.feed-pane { background: var(--window-gray); }
+.feed-head { background: transparent; padding: 0 12px; }
+.feed-post { background: var(--cardsolid); border-radius: 24px 7.2px; padding: 10px 14px 10px; box-shadow: none; }
+.feed-post:hover { background: color-mix(in srgb, var(--cardsolid) 95%, var(--ab-title)); }
+.fp-who b { font-size: 15px; }
+.fp-text { font-size: 16px; line-height: 1.4; }
+
+/* ---------- боковое меню ---------- */
+.drawer-list > button > span, .dr-switch > span:first-child { color: var(--menu-icon); }
+
+.toast { border-radius: 24px 7.2px; }
+@media (prefers-reduced-motion: reduce) { .ctx, .ctx .ctx-item, .libre-tile { animation: none; } #dock * { transition: none; } }
+
+/* Нагрузка: размытие фона пересчитывается на каждый кадр прокрутки и снега — под почти непрозрачными панелями его не видно */
+.day span, .service span, .start-mark, .kb-btn, .play-circle, .glass-bar, .toast, .gs-card, .paid-media, .paid-media *, .emoji-panel, .glass { backdrop-filter: none !important; }
+.toast, .emoji-panel { background: color-mix(in srgb, var(--glass-solid) 100%, var(--window)); }
+.toast.bad { background: var(--danger); }
+.tgs canvas { display: block; width: 100%; height: 100%; }
+body.idle *, body.idle *::before, body.idle *::after { animation-play-state: paused !important; }
