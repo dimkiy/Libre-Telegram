@@ -26,6 +26,7 @@ def unsigned_ios(s):
     return s[:i] + s[i:].replace("if platform_prerequisites.platform.is_device:", "if platform_prerequisites.platform.is_device and provisioning_profile:", 1)
 
 edit("build-system/bazel-rules/rules_apple/apple/internal/ios_rules.bzl", unsigned_ios)
+edit("submodules/AsyncDisplayKit/BUILD", lambda s:s.replace('"-Werror",', '"-Werror", "-Wno-error=vla-cxx-extension",'))
 if "--prepare" in sys.argv:
     sys.exit()
 for p in Path("Telegram/Telegram-iOS").glob("*.lproj/InfoPlist.strings"):
