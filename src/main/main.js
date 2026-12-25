@@ -13,7 +13,7 @@ const { Store } = require('./store');
 const { LibreCloud } = require('./cloud');
 const phoneImport = require('./phone-import');
 
-const APP_VERSION = '0.6.4';
+const APP_VERSION = '0.6.5';
 // Установленная и переносная версии хранят всё в одной папке (%APPDATA%\libre-desktop),
 // чтобы фон, подарки и настройки не терялись при переходе с одной на другую.
 // Старая переносная хранила данные рядом с .exe (Libre-data) — их переносим при первом запуске.
@@ -448,6 +448,7 @@ function startClient() {
 }
 
 let lastAuth = null;
+let lastConn = null; // состояние связи с Telegram — для экрана входа
 
 function onUpdate(u) {
   switch (u._) {
@@ -458,8 +459,12 @@ function onUpdate(u) {
         client = null;
         me = null;
         lastAuth = null;
+        lastConn = null;
         setTimeout(startClient, 300);
       }
+      break;
+    case 'updateConnectionState':
+      lastConn = u.state;
       break;
     case 'updateNewMessage':
       remember(u.message);
@@ -605,7 +610,14 @@ function handle(channel, fn) {
 handle('td:invoke', (req) => invoke(req));
 handle('td:start', () => {
   if (!client) startClient();
-  return { started: !!client, auth: lastAuth };
+  return { started: !!client, auth: lastAuth, conn: lastConn };
+});
+// Перезапуск движка на шаге ввода номера. После неудачных попыток (мёртвый прокси, Telegram был заблокирован)
+// TDLib сам не переподключается минутами, а с чистого старта соединяется за пару секунд. Прокси при этом сохраняются.
+handle('td:restart', async () => {
+  if (!client || lastAuth?._ !== 'authorizationStateWaitPhoneNumber') return false;
+  await client.close(); // authorizationStateClosed → onUpdate запустит новый клиент
+  return true;
 });
 handle('setup:save', ({ apiId, apiHash }) => {
   if (!/^\d+$/.test(String(apiId)) || !/^[0-9a-f]{32}$/i.test(String(apiHash).trim())) {
@@ -1110,6 +1122,36 @@ function runSmokeAuth(dir) {
       await wait(2000); await shot('a1-phone');
       await log('экран:', title);
       await log('страна по умолчанию:', `document.querySelector('.cp-name').textContent + ' ' + document.querySelector('.code-in').value`);
+      if (process.env.LIBRE_MOCK_OFFLINE) {
+        // --- 0.6.5: Telegram недоступен ---
+        await log('сразу:', `document.querySelector('.auth-net').textContent`);
+        await type('.num-in', '+79001234567'); await wait(500);
+        await clickText('Продолжить'); await wait(9000); await shot('b1-offline');
+        await log('через 9 с кнопка:', `(b => b.textContent + ' | выключена: ' + b.disabled)(document.querySelector('#auth button[type=submit]'))`);
+        await log('подсказка у кнопки:', `document.querySelector('.auth-wait').textContent`);
+        await log('связь:', `document.querySelector('.auth-net').textContent`);
+        await clickText('Настроить прокси'); await wait(500); await shot('b2-proxy');
+        await log('окно прокси:', `document.querySelector('.proxy-window h3').textContent + ' | строк: ' + document.querySelectorAll('.proxy-window .set-row').length`);
+        if (process.env.LIBRE_MOCK_OFFLINE === 'vpn') {
+          // связь вернулась без прокси: через 20 с движок перезапускается сам
+          await js(`document.querySelector('.proxy-window .modal-actions .btn').click()`);
+          await wait(13500); await shot('b4-vpn');
+          await log('связь вернулась, вход продолжился:', title + ` + ' — ' + document.querySelector('#auth p').textContent`);
+          await log('ошибки интерфейса:', `window.__libreErrors`);
+          app.quit();
+          return;
+        }
+        const add = async (l) => { await js(`document.querySelector('.proxy-window .menu-row').click()`); await wait(300); await type('.modal input[name=link]', l); await js(`document.querySelector('.modal input[name=link]').form.requestSubmit()`); await wait(700); };
+        await add('https://example.com/x');
+        await log('неверная ссылка:', `document.body.innerText.includes('не похоже на ссылку') + ' | экран: ' + ${title}`);
+        await add('https://t.me/proxy?server=proxy.example.org&port=443&secret=ee0123456789abcdef0123456789abcdef');
+        await log('после прокси список:', `document.querySelector('.proxy-window .set-row .row-btns')?.parentElement.textContent`);
+        await js(`document.querySelector('.proxy-window .modal-actions .btn').click()`); await wait(2000); await shot('b3-code');
+        await log('вход продолжился сам:', title + ` + ' — ' + document.querySelector('#auth p').textContent + ' | сеть: ' + document.querySelector('.auth-net').textContent`);
+        await log('ошибки интерфейса:', `window.__libreErrors`);
+        app.quit();
+        return;
+      }
       await clickText('Быстрый вход по QR-коду'); await wait(1200); await shot('a2-qr');
       await log('QR нарисован:', `!!document.querySelector('.qr-box svg')`);
       await clickText('Войти по номеру телефона'); await wait(1200);

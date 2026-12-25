@@ -1,7 +1,8 @@
 // Вход как в Telegram: страна и номер → код → облачный пароль (с восстановлением) → регистрация.
 // Дополнительно — быстрый вход по QR-коду с телефона.
 import { h, clear, toast } from './util.js';
-import { td } from './state.js';
+import { td, on } from './state.js';
+import { openProxyWindow } from './settings.js';
 
 const root = () => document.getElementById('auth');
 const regionName = (() => {
@@ -21,6 +22,97 @@ let homeCountry = 'RU';
 let codeTimer = null;
 let lastState = null;
 
+// ---------- связь с Telegram ----------
+// Без связи TDLib держит запрос бесконечно и не возвращает ошибку. Поэтому на экране входа видно,
+// есть ли связь, и прокси можно настроить ещё до входа.
+const NET_WAIT = 6000;       // столько молча ждём подключения
+const SLOW_WAIT = 8000;      // столько ждём ответа на кнопку, прежде чем объяснить задержку
+let conn = 'connectionStateConnecting';
+let offlineSince = Date.now();
+let netTimer = 0;
+const netBar = h('div', { class: 'auth-net', role: 'status' });
+const online = () => conn === 'connectionStateReady' || conn === 'connectionStateUpdating';
+
+export function authConnection(st) {
+  const was = online();
+  conn = st?._ || conn;
+  if (was && !online()) offlineSince = Date.now();
+  if (online()) {
+    clearTimeout(wakeTimer);
+    wakeTimer = 0;
+    wakeCount = 0;
+    if (!root().hidden) loadCountries();
+  } else scheduleWake();
+  drawNet();
+}
+
+// TDLib после неудачных попыток сам не переподключается, поэтому на шаге номера перезапускаем движок:
+// сразу при смене прокси и время от времени, пока связи нет (вдруг человек включил VPN).
+const WAKE = [20000, 40000, 60000];
+let wakeTimer = 0;
+let wakeCount = 0;
+let reconnecting = false;
+let reconnectAgain = false;  // прокси сменили, пока движок перезапускался
+let resumed = [];            // запросы, которые повторим после перезапуска
+const phoneStep = () => lastState?._ === 'authorizationStateWaitPhoneNumber' && !root().hidden;
+
+function scheduleWake() {
+  if (wakeTimer || online() || !phoneStep()) return;
+  wakeTimer = setTimeout(() => { wakeTimer = 0; if (!online()) reconnect(); }, WAKE[Math.min(wakeCount++, WAKE.length - 1)]);
+}
+
+function endReconnect() {
+  reconnecting = false;
+  if (reconnectAgain) {
+    reconnectAgain = false;
+    if (phoneStep()) { reconnect(); return; }
+  }
+  resumed.splice(0).forEach((f) => f());
+  scheduleWake();
+}
+
+async function reconnect() {
+  if (reconnecting) { reconnectAgain = true; return; }
+  if (!phoneStep()) return;
+  clearTimeout(wakeTimer);
+  wakeTimer = 0;
+  reconnecting = true;
+  const started = await window.libre.restart().catch(() => false);
+  if (!started) endReconnect();
+}
+
+on('proxy-changed', reconnect);
+
+// запрос на шаге номера: переживает перезапуск движка
+async function tdResume(req) {
+  for (;;) {
+    try { return await td(req); } catch (e) {
+      if (!reconnecting) throw e;
+      await new Promise((r) => resumed.push(r));
+    }
+  }
+}
+
+function drawNet() {
+  clearTimeout(netTimer);
+  const left = offlineSince + NET_WAIT - Date.now();
+  const bad = !online() && left <= 0;
+  if (!online() && left > 0) netTimer = setTimeout(drawNet, left + 50);
+  netBar.classList.toggle('bad', bad);
+  clear(netBar).append(...[
+    online() ? null : h('span', {}, bad
+      ? 'Нет связи с Telegram. Проверьте интернет. Если Telegram недоступен в вашей сети, включите VPN или настройте прокси.'
+      : 'Подключение к Telegram…'),
+    link('Настроить прокси', () => openProxyWindow()),
+  ].filter(Boolean));
+}
+
+export function showStartError(message) {
+  screen('Не удалось запустить Libre', 'Движок Telegram не загрузился. Скачайте Libre заново со страницы релизов. Если не поможет, пришлите разработчику текст ошибки:',
+    h('p', { class: 'muted small' }, String(message || 'неизвестная ошибка')));
+  netBar.remove();
+}
+
 // ---------- общие элементы ----------
 
 function screen(title, sub, ...body) {
@@ -29,28 +121,37 @@ function screen(title, sub, ...body) {
     h('div', { class: 'logo' }, 'Libre'),
     h('h2', {}, title),
     sub ? (typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub) : null,
-    ...body));
+    ...body,
+    netBar));
+  drawNet();
   root().hidden = false;
   root().querySelector('input:not([type=hidden])')?.focus();
 }
 
 function busyForm(onSubmit, ...children) {
   const err = h('div', { class: 'error' });
+  const wait = h('div', { class: 'auth-wait muted small', role: 'status' });
   const form = h('form', { onsubmit: async (e) => {
     e.preventDefault();
     const btn = form.querySelector('button[type=submit]');
     if (btn?.disabled) return;
     err.textContent = '';
-    if (btn) btn.disabled = true;
+    const label = btn?.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Подождите…'; }
+    const slow = setTimeout(() => {
+      wait.textContent = online() ? 'Telegram отвечает дольше обычного…' : (phoneStep() ? 'Запрос отправится сам, как только появится связь с Telegram.' : 'Ждём связи с Telegram. Если это надолго, перезапустите Libre.');
+    }, SLOW_WAIT);
     try {
       await onSubmit(Object.fromEntries(new FormData(form)), form);
     } catch (ex) {
       err.textContent = humanError(ex.message);
       form.querySelector('input')?.select?.();
     } finally {
-      if (btn) btn.disabled = false;
+      clearTimeout(slow);
+      wait.textContent = '';
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
-  } }, ...children, err);
+  } }, ...children, err, wait);
   return form;
 }
 
@@ -133,10 +234,15 @@ function countryForCode(code, preferred) {
 
 // ---------- номер телефона ----------
 
+let phoneSeq = 0;
 async function phoneScreen() {
   mode = 'phone';
+  const seq = ++phoneSeq;
+  const state0 = lastState;
   // ждём список стран не дольше 2,5 с — дальше экран показывается с базовым списком
   await Promise.race([loadCountries(), new Promise((r) => setTimeout(r, 2500))]);
+  // пока ждали, экран открыли ещё раз или вход ушёл дальше — не затираем его
+  if (seq !== phoneSeq || lastState !== state0) return;
   const home = countries.find((c) => c.country_code === homeCountry) || countryForCode('7');
   let country = home || null;
   let picker = null;
@@ -261,7 +367,7 @@ async function phoneScreen() {
     if (digits.length < 4) throw new Error('Введите номер телефона.');
     lastPhone = '+' + code + digits;
     editingPhone = false;
-    await td({ _: 'setAuthenticationPhoneNumber', phone_number: lastPhone, settings: null });
+    await tdResume({ _: 'setAuthenticationPhoneNumber', phone_number: lastPhone, settings: null });
   },
   countryBtn,
   h('div', { class: 'phone-row' }, codeIn, numIn),
@@ -282,7 +388,7 @@ async function startQr() {
   mode = 'qr';
   screen('Быстрый вход по QR-коду', '', h('div', { class: 'qr-wait' }, 'Готовим QR-код…'));
   try {
-    await td({ _: 'requestQrCodeAuthentication', other_user_ids: [] });
+    await tdResume({ _: 'requestQrCodeAuthentication', other_user_ids: [] });
   } catch (e) {
     mode = 'phone';
     await phoneScreen();
@@ -489,13 +595,20 @@ export function showSetup() {
 // ---------- переключение состояний ----------
 
 export function renderAuth(st) {
+  if (reconnecting) {
+    // перезапуск движка человеку не показываем: экран и введённый номер остаются на месте
+    if (/(LoggingOut|Closing|Closed|WaitTdlibParameters)$/.test(st._)) return;
+    lastState = st;
+    endReconnect();
+    if (st._ === 'authorizationStateWaitPhoneNumber' && (mode === 'qr' || root().querySelector('.num-in'))) return;
+  }
   lastState = st;
   if (st._ !== 'authorizationStateWaitCode' && st._ !== 'authorizationStateWaitPassword' && st._ !== 'authorizationStateWaitRegistration') editingPhone = false;
   if (editingPhone) return; // пользователь меняет номер — не перебиваем экран
   switch (st._) {
     case 'authorizationStateWaitPhoneNumber':
       if (mode === 'qr') startQr();
-      else phoneScreen();
+      else phoneScreen().then(scheduleWake);
       break;
     case 'authorizationStateWaitOtherDeviceConfirmation':
       qrScreen(st.link);

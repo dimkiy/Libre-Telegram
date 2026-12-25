@@ -640,11 +640,36 @@ async function pingTor() {
   return 0;
 }
 
+// ссылка на прокси, как ими делятся в Telegram: t.me/proxy?…, t.me/socks?…, tg://proxy?…
+export function parseProxyLink(text) {
+  const m = /^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(proxy|socks)\?(.+)$/i.exec(text.trim()) || /^tg:\/\/(proxy|socks)\?(.+)$/i.exec(text.trim());
+  if (!m) return null;
+  const q = new URLSearchParams(m[2]);
+  const server = (q.get('server') || '').trim(), port = parseInt(q.get('port'), 10);
+  const mt = m[1].toLowerCase() === 'proxy';
+  if (!server || !(port > 0 && port < 65536) || (mt && !q.get('secret'))) return null;
+  return { _: 'proxy', server, port, type: mt ? { _: 'proxyTypeMtproto', secret: q.get('secret').replace(/ /g, '+') } : { _: 'proxyTypeSocks5', username: q.get('user') || '', password: q.get('pass') || '' } };
+}
+
+// окно прокси поверх экрана входа: до входа в аккаунт настройки ещё недоступны
+export function openProxyWindow() {
+  if (document.querySelector('.proxy-window')) return;
+  const box = h('div', { class: 'proxy-body' });
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape' && document.body.lastElementChild === back) close(); };
+  const back = h('div', { class: 'modal-back proxy-window', onmousedown: (e) => { if (e.target === back) close(); } },
+    h('div', { class: 'modal' }, h('h3', {}, 'Прокси и Tor'), box,
+      h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Готово'))));
+  document.addEventListener('keydown', onKey);
+  document.body.append(back);
+  pageProxy(box);
+}
+
 async function pageProxy(box) {
   const list = await td({ _: 'getProxies' }).then((r) => r.proxies || []).catch(() => []);
   const on = list.find((p) => p.is_enabled);
   const torOn = on && on.proxy.server === '127.0.0.1' && (on.proxy.port === 9050 || on.proxy.port === 9150);
-  const redraw = () => { clear(box); pageProxy(box); };
+  const redraw = async () => { clear(box); await pageProxy(box); emit('proxy-changed'); };
   const status = h('div', { class: 'muted small' }, torOn ? `Подключено через Tor (порт ${on.proxy.port})` : 'Выключено');
   appendAll(box,
     title('Tor'),
@@ -680,11 +705,18 @@ async function pageProxy(box) {
           } }, p.is_enabled ? 'Выключить' : 'Включить'),
           h('button', { class: 'icon-btn', title: 'Удалить', onclick: async () => { await td({ _: 'removeProxy', proxy_id: p.id }).catch((e) => toast(e.message, 'bad')); redraw(); } }, icon('close', 18))))) : h('div', { class: 'set-row muted' }, 'Прокси не добавлены'),
       h('button', { class: 'set-row menu-row', onclick: async () => {
-        const r = await modal({ title: 'Добавить прокси', fields: [
+        const r = await modal({ title: 'Добавить прокси', text: 'Вставьте ссылку на прокси или заполните поля вручную.', fields: [
+          { name: 'link', label: 'Ссылка', placeholder: 'https://t.me/proxy?server=…' },
           { name: 'kind', label: 'Тип', type: 'select', value: 'proxyTypeSocks5', options: [['proxyTypeSocks5', 'SOCKS5'], ['proxyTypeHttp', 'HTTP'], ['proxyTypeMtproto', 'MTProto']] },
           { name: 'server', label: 'Сервер', value: '' }, { name: 'port', label: 'Порт', value: '1080' },
           { name: 'user', label: 'Логин (необязательно)' }, { name: 'pass', label: 'Пароль (необязательно)' }, { name: 'secret', label: 'Секрет (для MTProto)' }], ok: 'Добавить' });
         if (!r) return;
+        if (r.link.trim()) {
+          const proxy = parseProxyLink(r.link);
+          if (!proxy) { toast('Это не похоже на ссылку прокси Telegram', 'bad'); return; }
+          try { await td({ _: 'addProxy', proxy, enable: true, comment: '' }); toast('Прокси добавлен и включён'); redraw(); } catch (e) { toast(e.message, 'bad'); }
+          return;
+        }
         const port = parseInt(r.port, 10);
         if (!r.server.trim() || !(port > 0 && port < 65536)) { toast('Укажите сервер и порт', 'bad'); return; }
         const type = r.kind === 'proxyTypeMtproto' ? { _: r.kind, secret: r.secret.trim() } : r.kind === 'proxyTypeHttp' ? { _: r.kind, username: r.user, password: r.pass, http_only: false } : { _: r.kind, username: r.user, password: r.pass };

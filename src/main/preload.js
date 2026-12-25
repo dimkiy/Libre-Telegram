@@ -20,6 +20,7 @@ function on(channel, fn) {
 contextBridge.exposeInMainWorld('libre', {
   td: (req) => call('td:invoke', req),
   start: () => call('td:start'),
+  restart: () => call('td:restart'),
   info: () => call('app:info'),
   qrSvg: (text) => call('qr:svg', text),
   keptAll: () => call('libre:keptAll'),

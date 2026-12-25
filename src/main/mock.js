@@ -98,7 +98,12 @@ const mockGif = (i) => ({ _: 'animation', duration: 3, width: 320, height: 180 +
 const mockState = { drafts: {}, folders: {}, folderList: [] };
 global.__libreMockState = mockState;
 
+// как настоящий TDLib: прокси переживают перезапуск, а связь появляется только после него
+const mockProxies = [];
+let mockStarts = 0;
+
 function createMock(onUpdate) {
+  mockStarts++;
   let nextId = 100;
   const emit = (u) => setTimeout(() => onUpdate(u), 0);
   setTimeout(() => {
@@ -119,6 +124,12 @@ function createMock(onUpdate) {
   }, 300);
   // LIBRE_MOCK_AUTH=1 — пройти все шаги входа: номер → код 12345 → пароль «pass».
   const authMock = !!process.env.LIBRE_MOCK_AUTH;
+  // LIBRE_MOCK_OFFLINE=1 — Telegram недоступен: запрос номера висит без ответа, пока не включат прокси
+  // (LIBRE_MOCK_OFFLINE=vpn — связь появится сама ко второму запуску движка)
+  const offline = !!process.env.LIBRE_MOCK_OFFLINE && !mockProxies.length && !(process.env.LIBRE_MOCK_OFFLINE === 'vpn' && mockStarts > 1);
+  const proxies = mockProxies;
+  const hanging = [];
+  setTimeout(() => emit({ _: 'updateConnectionState', state: { _: offline ? 'connectionStateConnecting' : 'connectionStateReady' } }), 50);
   const auth = (st) => emit({ _: 'updateAuthorizationState', authorization_state: st });
   const fail = (m) => { throw Object.assign(new Error(m), { code: 400 }); };
   const COUNTRIES = [
@@ -150,6 +161,7 @@ function createMock(onUpdate) {
           return { _: 'phoneNumberInfo', country: c, country_calling_code: c.calling_codes[0], formatted_phone_number: f, is_anonymous: false };
         }
         case 'setAuthenticationPhoneNumber':
+          if (offline) await new Promise((_, no) => hanging.push(no));
           if (req.phone_number.replace(/\D/g, '').length < 10) fail('PHONE_NUMBER_INVALID');
           auth({ _: 'authorizationStateWaitCode', code_info: { _: 'authenticationCodeInfo', phone_number: req.phone_number, type: { _: 'authenticationCodeTypeTelegramMessage', length: 5 }, next_type: { _: 'authenticationCodeTypeSms', length: 5 }, timeout: 5 } });
           return { _: 'ok' };
@@ -286,7 +298,12 @@ function createMock(onUpdate) {
           if (!m) fail('Not Found');
           return m[2] ? { _: 'internalLinkTypeBotStart', bot_username: m[1], start_parameter: m[2], autostart: false } : { _: 'internalLinkTypePublicChat', chat_username: m[1], draft_text: '', open_profile: false };
         }
-        case 'getProxies': return { _: 'addedProxies', proxies: [] };
+        case 'getProxies': return { _: 'addedProxies', proxies };
+        case 'addProxy': {
+          const p = { _: 'addedProxy', id: proxies.length + 1, last_used_date: 0, is_enabled: true, comment: req.comment, proxy: req.proxy };
+          proxies.push(p);
+          return p;
+        }
         case 'pingProxy': throw Object.assign(new Error('Connection refused'), { code: 400 });
         // стикеры, GIF, папки, черновики (0.6.2)
         case 'getInstalledStickerSets': if (req.sticker_type?._ === 'stickerTypeCustomEmoji') return { _: 'stickerSets', total_count: 1, sets: [{ _: 'stickerSetInfo', id: '88', title: 'Огненные', name: 'fire', thumbnail: null, is_installed: true, is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeCustomEmoji' }, size: 3, covers: [] }] };
@@ -312,7 +329,10 @@ function createMock(onUpdate) {
       }
     },
     on() { return this; },
-    async close() {},
+    async close() {
+      hanging.splice(0).forEach((no) => no(new Error('Request aborted')));
+      if (authMock) onUpdate({ _: 'updateAuthorizationState', authorization_state: { _: 'authorizationStateClosed' } });
+    },
   };
 }
 

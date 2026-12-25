@@ -1,7 +1,7 @@
 // Точка входа окна Libre.
 import { toast } from './util.js';
 import { td, state, on, emit, handleUpdate, loadSettings } from './state.js';
-import { showSetup, renderAuth } from './auth.js';
+import { showSetup, renderAuth, authConnection, showStartError } from './auth.js';
 import { initChats, loadList } from './chats.js';
 import { initChat } from './chat.js';
 import { initMusic, refreshMusic } from './music.js';
@@ -89,6 +89,7 @@ async function main() {
   window.libre.onUpdate((u) => {
     handleUpdate(u);
     if (u._ === 'updateAuthorizationState') onAuth(u.authorization_state);
+    if (u._ === 'updateConnectionState') authConnection(u.state);
   });
   window.libre.onError((m) => toast(m, 'bad'));
   window.libre.onFocus((f) => document.body.classList.toggle('blurred', !f && !!state.settings.screenBlur));
@@ -164,7 +165,10 @@ async function main() {
 
   const info = await window.libre.info();
   if (!info.hasCreds) showSetup();
-  const r = await window.libre.start();
+  let r;
+  // движок не запустился (например, не загрузилась tdjson.dll) — говорим об этом, а не оставляем пустое окно
+  try { r = await window.libre.start(); } catch (e) { showStartError(e.message); return; }
+  if (r.conn) authConnection(r.conn);
   if (r.auth) onAuth(r.auth);
   setView('chats');
 }

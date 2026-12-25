@@ -1,6 +1,6 @@
 {
   "name": "libre-desktop",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "Libre — неофициальный клиент Telegram для ПК",
   "main": "src/main/main.js",
   "license": "GPL-2.0",
@@ -46,6 +46,9 @@
       "node_modules/tdl/**/*.node"
     ],
     "win": {
+      "extraFiles": [
+        { "from": "build/vcredist", "to": ".", "filter": ["*.dll"] }
+      ],
       "icon": "build/icon.ico",
       "target": [
         "nsis",

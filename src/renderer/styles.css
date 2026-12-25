@@ -1518,3 +1518,10 @@ a.mention:hover { text-decoration: underline; }
 .mp-ce:hover { background: rgba(255, 255, 255, .08); }
 .mp-note { padding: 8px 12px; font-size: 12.5px; color: var(--muted, #8a98a8); border-bottom: 1px solid var(--glass-edge, rgba(255,255,255,.08)); }
 .mp-modes button { font-size: 13px; }
+
+/* 0.6.5: связь и прокси на экране входа */
+.auth-net { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 13px; color: var(--muted, #8a98a8); }
+.auth-net .auth-link { font-size: 13px; }
+.auth-net.bad span { color: var(--danger, #ec6a6a); }
+.auth-wait:not(:empty) { margin-top: 8px; text-align: center; }
+.proxy-window .modal { width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; }
