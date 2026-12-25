@@ -18,7 +18,14 @@ def lite(s):
     return s[:a]+t+s[b:]
 edit("submodules/TelegramUIPreferences/Sources/MediaAutoDownloadSettings.swift",lite)
 edit("Telegram/BUILD",lambda s:s.replace("<string>Telegram</string>","<string>Libre</string>"))
-edit("build-system/Make/Make.py",lambda s:s.replace("combined_arguments += ['build']", "combined_arguments += ['build', '--//Telegram:disableExtensions', '--//Telegram:disableProvisioningProfiles', '--features=-apple_codesign']"))
+edit("build-system/Make/Make.py",lambda s:s.replace("combined_arguments += ['build']", "combined_arguments += ['build', '--//Telegram:disableExtensions', '--//Telegram:disableProvisioningProfiles', '--features=disable_legacy_signing']"))
+def unsigned_ios(s):
+    block = "if platform_prerequisites.platform.is_device:\n        processor_partials.append(\n            partials.provisioning_profile_partial("
+    i = s.index(block)
+    assert "profile_artifact = provisioning_profile," in s[i:i+300]
+    return s[:i] + s[i:].replace("if platform_prerequisites.platform.is_device:", "if platform_prerequisites.platform.is_device and provisioning_profile:", 1)
+
+edit("build-system/bazel-rules/rules_apple/apple/internal/ios_rules.bzl", unsigned_ios)
 if "--prepare" in sys.argv:
     sys.exit()
 for p in Path("Telegram/Telegram-iOS").glob("*.lproj/InfoPlist.strings"):
