@@ -91,6 +91,7 @@ async function main() {
     if (u._ === 'updateAuthorizationState') onAuth(u.authorization_state);
     if (u._ === 'updateConnectionState') authConnection(u.state);
   });
+  window.libre.onProxyChanged(() => emit('proxy-changed'));
   window.libre.onError((m) => toast(m, 'bad'));
   window.libre.onFocus((f) => document.body.classList.toggle('blurred', !f && !!state.settings.screenBlur));
 

@@ -1,6 +1,6 @@
 {
   "name": "libre-desktop",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "Libre — неофициальный клиент Telegram для ПК",
   "main": "src/main/main.js",
   "license": "GPL-2.0",

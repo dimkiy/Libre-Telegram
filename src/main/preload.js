@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('libre', {
   td: (req) => call('td:invoke', req),
   start: () => call('td:start'),
   restart: () => call('td:restart'),
+  checkSystemProxy: () => call('proxy:system'),
+  onProxyChanged: (fn) => on('libre:proxyChanged', fn),
   info: () => call('app:info'),
   qrSvg: (text) => call('qr:svg', text),
   keptAll: () => call('libre:keptAll'),

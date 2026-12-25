@@ -101,7 +101,7 @@ function drawNet() {
   netBar.classList.toggle('bad', bad);
   clear(netBar).append(...[
     online() ? null : h('span', {}, bad
-      ? 'Нет связи с Telegram. Проверьте интернет. Если Telegram недоступен в вашей сети, включите VPN или настройте прокси.'
+      ? 'Нет связи с Telegram. Проверьте интернет. Если Telegram недоступен в вашей сети, включите VPN или настройте прокси. Если VPN уже включён, переключите его в режим TUN (весь трафик).'
       : 'Подключение к Telegram…'),
     link('Настроить прокси', () => openProxyWindow()),
   ].filter(Boolean));

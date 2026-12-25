@@ -665,13 +665,22 @@ export function openProxyWindow() {
   pageProxy(box);
 }
 
+const SYS_PROXY = 'Системный прокси Windows'; // метка из main/sysproxy.js
+
 async function pageProxy(box) {
-  const list = await td({ _: 'getProxies' }).then((r) => r.proxies || []).catch(() => []);
+  const all = await td({ _: 'getProxies' }).then((r) => r.proxies || []).catch(() => []);
+  const list = all.filter((p) => p.comment !== SYS_PROXY);
+  const sys = all.find((p) => p.comment === SYS_PROXY && p.is_enabled);
   const on = list.find((p) => p.is_enabled);
   const torOn = on && on.proxy.server === '127.0.0.1' && (on.proxy.port === 9050 || on.proxy.port === 9150);
   const redraw = async () => { clear(box); await pageProxy(box); emit('proxy-changed'); };
   const status = h('div', { class: 'muted small' }, torOn ? `Подключено через Tor (порт ${on.proxy.port})` : 'Выключено');
   appendAll(box,
+    title('VPN и системный прокси'),
+    group(toggleRow('Использовать прокси Windows', sys ? `Сейчас Telegram работает через ${sys.proxy.server}:${sys.proxy.port}` : 'Нужно, если VPN работает в режиме «Прокси». Libre сам найдёт его и включит.', state.settings.sysProxy !== false, async (v) => {
+      await setSetting('sysProxy', v);
+      await window.libre.checkSystemProxy();
+    })),
     title('Tor'),
     group(
       toggleRow('Подключаться через Tor', 'Весь трафик Telegram пойдёт через сеть Tor. Нужен запущенный Tor Browser или служба Tor на этом компьютере.', torOn, async (v, cb) => {

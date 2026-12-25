@@ -2,7 +2,7 @@
 // Держит клиент TDLib, применяет функции приватности Libre (невидимка, антиудаление,
 // история правок, «всегда в сети») и передаёт события в окно.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net, nativeImage, screen, session } = require('electron');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -13,7 +13,7 @@ const { Store } = require('./store');
 const { LibreCloud } = require('./cloud');
 const phoneImport = require('./phone-import');
 
-const APP_VERSION = '0.6.5';
+const APP_VERSION = '0.6.6';
 // Установленная и переносная версии хранят всё в одной папке (%APPDATA%\libre-desktop),
 // чтобы фон, подарки и настройки не терялись при переходе с одной на другую.
 // Старая переносная хранила данные рядом с .exe (Libre-data) — их переносим при первом запуске.
@@ -450,11 +450,25 @@ function startClient() {
 let lastAuth = null;
 let lastConn = null; // состояние связи с Telegram — для экрана входа
 
+// VPN в режиме «Прокси»: TDLib сам системный прокси не видит
+const sysProxy = require('./sysproxy').createSysProxy({
+  getClient: () => client,
+  getAuth: () => lastAuth,
+  getConn: () => lastConn,
+  enabled: () => setting('sysProxy') !== false,
+  resolve: (url) => session.defaultSession.resolveProxy(url),
+  // даём движку пару секунд соединиться самому; не вышло — экран входа перезапустит его
+  onChange: () => setTimeout(() => {
+    if (!/Ready|Updating/.test(lastConn?._ || '')) send('libre:proxyChanged');
+  }, 3000),
+});
+
 function onUpdate(u) {
   switch (u._) {
     case 'updateAuthorizationState':
       lastAuth = u.authorization_state;
       if (u.authorization_state._ === 'authorizationStateReady') onReady();
+      if (!process.env.LIBRE_MOCK && /Wait(PhoneNumber)$|Ready$/.test(u.authorization_state._)) sysProxy.tick();
       if (u.authorization_state._ === 'authorizationStateClosed') {
         client = null;
         me = null;
@@ -619,6 +633,7 @@ handle('td:restart', async () => {
   await client.close(); // authorizationStateClosed → onUpdate запустит новый клиент
   return true;
 });
+handle('proxy:system', () => { if (!process.env.LIBRE_MOCK) sysProxy.tick(); return true; });
 handle('setup:save', ({ apiId, apiHash }) => {
   if (!/^\d+$/.test(String(apiId)) || !/^[0-9a-f]{32}$/i.test(String(apiHash).trim())) {
     throw new Error('Проверьте api_id (число) и api_hash (32 символа)');
