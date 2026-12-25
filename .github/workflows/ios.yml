@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/ios-12'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 330
     defaults:
       run:
