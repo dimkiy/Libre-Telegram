@@ -40,6 +40,9 @@ class Player extends EventTarget {
     this.audio.preload = 'auto';
     this.queue = [];
     this.index = -1;
+    this.loading = false;      // трек ещё скачивается
+    this.startPaused = false;  // пока он качался, нажали паузу
+    this.loadSeq = 0;
     this.shuffle = false;
     this.repeat = 'off'; // off | all | one
     this.ctx = null;
@@ -74,8 +77,13 @@ class Player extends EventTarget {
     return this.queue[this.index] || null;
   }
 
+  // длина трека в секундах; пока файл не разобран (или браузер её не знает) — из данных Telegram
+  get length() {
+    return Number.isFinite(this.audio.duration) ? this.audio.duration : this.current?.duration || 0;
+  }
+
   get playing() {
-    return !this.audio.paused;
+    return this.loading ? !this.startPaused : !this.audio.paused;
   }
 
   graph() {
@@ -129,16 +137,31 @@ class Player extends EventTarget {
   async load() {
     const t = this.current;
     if (!t) return;
+    const seq = ++this.loadSeq;
+    // прежний трек убираем сразу: иначе он доигрывает под названием нового и показывает свою длительность
+    this.loading = true;
+    this.startPaused = false;
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
     this.dispatchEvent(new Event('track'));
-    this.dispatchEvent(new Event('loading'));
-    const p = await download(t.file, 32);
-    if (t !== this.current) return; // успели переключить
-    if (!p) { toast('Файл трека недоступен', 'bad'); return; }
+    this.dispatchEvent(new Event('state'));
+    const p = await Promise.resolve(download(t.file, 32)).catch(() => null);
+    if (seq !== this.loadSeq) return; // успели переключить
+    if (!p) {
+      this.loading = false;
+      this.dispatchEvent(new Event('state'));
+      toast('Файл трека недоступен', 'bad');
+      return;
+    }
     this.graph();
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    if (seq !== this.loadSeq) return;
+    this.loading = false;
     this.audio.src = fileUrl(p);
     try {
-      await this.audio.play();
+      if (this.startPaused) this.dispatchEvent(new Event('state'));
+      else await this.audio.play();
     } catch (e) {
       if (e.name !== 'AbortError') toast('Ошибка воспроизведения: ' + e.message, 'bad');
     }
@@ -156,6 +179,12 @@ class Player extends EventTarget {
 
   toggle() {
     if (!this.current) return;
+    if (this.loading) {
+      this.startPaused = !this.startPaused;
+      this.dispatchEvent(new Event('state'));
+      return;
+    }
+    if (!this.audio.getAttribute('src')) { this.load(); return; } // в прошлый раз не скачался — пробуем снова
     if (this.audio.paused) {
       this.ctx?.resume();
       this.audio.play();
@@ -163,6 +192,8 @@ class Player extends EventTarget {
   }
 
   stop() {
+    this.loadSeq++;
+    this.loading = false;
     this.audio.pause();
     this.queue = [];
     this.index = -1;
@@ -207,7 +238,7 @@ class Player extends EventTarget {
   }
 
   seek(fraction) {
-    if (this.audio.duration) this.audio.currentTime = fraction * this.audio.duration;
+    if (this.audio.getAttribute('src') && this.length) this.audio.currentTime = fraction * this.length;
   }
 
   enqueue(track, playNext = false) {
@@ -222,7 +253,7 @@ class Player extends EventTarget {
     clearTimeout(this.sleepTimer);
     this.sleepAt = 0;
     if (minutes === -1) {
-      const left = (this.audio.duration - this.audio.currentTime) * 1000;
+      const left = (this.length - this.audio.currentTime) * 1000;
       if (left > 0) minutes = left / 60000;
     }
     if (minutes > 0) {

@@ -1,6 +1,6 @@
 // Раздел «Музыка»: библиотека, поиск, плейлисты, очередь, эквалайзер, тексты песен
 // и мини-плеер. Порт PrizmaLibrary / PrizmaPlaylist / PrizmaEqualizerSheet / PrizmaLyrics.
-import { h, clear, duration, toast, modal, contextMenu, minithumb, fileUrl, debounce } from './util.js';
+import { h, clear, loader, duration, toast, modal, contextMenu, minithumb, fileUrl, debounce } from './util.js';
 import { td, state, on, emit, download } from './state.js';
 import { player, trackFromMessage, EQ_FREQS, EQ_PRESETS } from './player.js';
 import { icon, setIcon } from './icons.js';
@@ -62,12 +62,15 @@ function renderTab() {
 
 function renderLibrary(box) {
   const input = h('input', { class: 'search', placeholder: chatFilter ? 'Поиск в этом чате…' : 'Поиск музыки по всему Telegram…', value: searchQuery });
-  input.addEventListener('input', debounce(() => {
+  const find = debounce(() => loadLibrary(listBox, true), 350);
+  input.addEventListener('input', () => {
+    // песни по прежнему запросу убираем сразу, не дожидаясь ответа
     searchQuery = input.value.trim();
     libraryTracks = [];
     libraryNext = '';
-    loadLibrary(listBox, true);
-  }, 350));
+    clear(listBox).append(loader('Поиск…'));
+    find();
+  });
   const chatName = chatFilter ? state.chats.get(chatFilter)?.title : '';
   const listBox = h('div', { class: 'tracks' });
   box.append(
@@ -96,19 +99,23 @@ async function loadLibrary(listBox, reset = false) {
   libLoading = true;
   const seq = ++libSeq;
   const query = searchQuery;
+  const filter = chatFilter;
+  const stale = () => seq !== libSeq || query !== searchQuery || filter !== chatFilter;
+  if (reset) { libraryTracks = []; clear(listBox).append(loader(query ? 'Поиск…' : 'Загрузка…')); }
   try {
     let msgs = [];
     if (chatFilter) {
       const from = reset ? 0 : (libraryTracks.at(-1)?.msgId || 0);
       const r = await td({ _: 'searchChatMessages', chat_id: chatFilter, query: searchQuery, sender_id: null, from_message_id: from, offset: 0, limit: 50, filter: AUDIO, topic_id: null });
+      if (stale()) return;
       msgs = r.messages;
       libraryNext = msgs.length ? '' : null;
     } else {
       const r = await td({ _: 'searchMessages', chat_list: null, query: searchQuery, offset: reset ? '' : libraryNext, limit: 50, filter: AUDIO, chat_type_filter: null, min_date: 0, max_date: 0 });
+      if (stale()) return;
       msgs = r.messages;
       libraryNext = r.next_offset || null;
     }
-    if (seq !== libSeq || query !== searchQuery) return;
     const seen = new Set(libraryTracks.map((t) => t.chatId + ':' + t.msgId));
     for (const m of msgs) {
       const t = trackFromMessage(m);
@@ -116,7 +123,7 @@ async function loadLibrary(listBox, reset = false) {
     }
     if (tab === 'library') drawTracks(listBox, libraryTracks, { owner: 'library' });
   } catch (e) {
-    toast(e.message, 'bad');
+    if (!stale()) { toast(e.message, 'bad'); if (tab === 'library') drawTracks(listBox, libraryTracks, { owner: 'library' }); }
   } finally {
     libLoading = false;
     if (libAgain) { const b = libAgain; libAgain = null; libraryTracks = []; libraryNext = ''; loadLibrary(b, true); }
@@ -482,7 +489,7 @@ function initBar() {
       default: break;
     }
   });
-  seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--p', seek.value / 10 + '%'); cur.textContent = duration((seek.value / 1000) * (player.audio.duration || 0)); });
+  seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--p', seek.value / 10 + '%'); cur.textContent = duration((seek.value / 1000) * player.length); });
   seek.addEventListener('change', () => { player.seek(seek.value / 1000); dragging = false; });
   vol.value = player.audio.volume;
   vol.addEventListener('input', () => player.setVolume(Number(vol.value)));
@@ -495,6 +502,8 @@ function initBar() {
     title.textContent = t.title;
     artist.textContent = t.performer || '—';
     setIcon(play, player.playing ? 'pause' : 'play');
+    bar.classList.toggle('loading', player.loading);
+    play.title = player.loading ? 'Трек загружается…' : 'Пауза / играть';
     shuffle.classList.toggle('on', player.shuffle);
     repeat.classList.toggle('on', player.repeat !== 'off');
     setIcon(repeat, player.repeat === 'one' ? 'repeatOne' : 'repeat', 20);
@@ -512,17 +521,20 @@ function initBar() {
     const t = player.current;
     clear(cover);
     if (t) cover.append(coverEl(t));
+    dragging = false;
+    showTime(); // длительность нового трека — сразу, не дожидаясь файла
   });
   player.addEventListener('state', sync);
-  player.addEventListener('time', () => {
-    const d = player.audio.duration || player.current?.duration || 0;
+  const showTime = () => {
+    const d = player.length;
     total.textContent = duration(d);
     if (!dragging) {
       cur.textContent = duration(player.audio.currentTime);
       seek.value = d ? Math.round((player.audio.currentTime / d) * 1000) : 0;
       seek.style.setProperty('--p', seek.value / 10 + '%');
     }
-  });
+  };
+  player.addEventListener('time', showTime);
   player.init().then(() => { vol.value = player.audio.volume; });
   sync();
 }

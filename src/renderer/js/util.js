@@ -67,6 +67,9 @@ export function dayTitle(ts) {
   return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
+// «идёт загрузка» — вместо пустоты или устаревших данных
+export const loader = (text = 'Загрузка…') => h('div', { class: 'loader' }, h('span', { class: 'spin' }), text);
+
 export function duration(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   const m = Math.floor(sec / 60);

@@ -2,7 +2,7 @@
 // отправка и вложения — плюс функции Libre: антиудаление, история правок, невидимка,
 // калькулятор в поле ввода (PrizmaInputCalc) и чистка ссылок (PrizmaLinks).
 import { loopVideo } from './util.js';
-import { h, clear, fileUrl, minithumb, time, dayTitle, duration, size, formatted, toast, modal, contextMenu, colorFor } from './util.js';
+import { h, clear, fileUrl, minithumb, time, dayTitle, loader, duration, size, formatted, toast, modal, contextMenu, colorFor } from './util.js';
 import { td, state, on, emit, download, senderName, senderId, preview, privateUserId, lastSeen, isChannel, userName, getUser } from './state.js';
 import { avatar, libreStatus, badges, customEmoji } from './chats.js';
 import { icon, setIcon } from './icons.js';
@@ -165,6 +165,7 @@ export function initChat() {
     readTimer = setTimeout(() => readVisible(), 250);
     updateFab();
   });
+  watchDays(list);
   list.addEventListener('contextmenu', onContext);
   list.addEventListener('click', onListClick);
   $('to-bottom').addEventListener('click', toBottom);
@@ -225,7 +226,12 @@ function autosize(el) {
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
 }
 
+// Номер показанной переписки: ответы на запросы, начатые в прошлом чате, не должны мешать новому.
+let viewSeq = 0;
 function resetView() {
+  viewSeq++;
+  loadingOlder = false;
+  loadingNewer = false;
   msgs = new Map();
   nodes = new Map();
   oldest = 0;
@@ -263,7 +269,12 @@ function draftSoon() {
 }
 
 async function openChat(id, t = null) {
-  if (chat?.id === id && (topic?.id || 0) === (t?.id || 0)) return;
+  if (chat?.id === id && (topic?.id || 0) === (t?.id || 0)) {
+    // чат уже открыт, но сверху может быть Музыка или Настройки — возвращаемся в него
+    document.body.classList.add('has-chat');
+    emit('view', 'chats');
+    return;
+  }
   if (chat) saveDraft();
   const seq = ++openSeq;
   if (chat && chat.id !== id) td({ _: 'closeChat', chat_id: chat.id }).catch(() => {});
@@ -281,7 +292,7 @@ async function openChat(id, t = null) {
   emit('chat-opened', id);
   $('chat-empty').hidden = true;
   $('chat').hidden = false;
-  clear($('messages'));
+  clear($('messages')).append(loader());
   $('to-bottom').hidden = true;
   renderHeader();
   const canWrite = canSend();
@@ -310,9 +321,10 @@ async function openChat(id, t = null) {
   const unreadCount = topic ? topic.unread : chat.unread_count;
   if (unreadCount > 0 && lastRead) await loadAround(lastRead, { divider: true });
   else await loadOlder(true);
+  if (seq === openSeq) $('messages').querySelector(':scope > .loader')?.remove();
   if (canWrite && seq === openSeq) $('composer-input').focus();
   // пустой чат с ботом — кнопка «Запустить», как в Telegram
-  if (seq === openSeq && isBotChat(chat) && !msgs.size) {
+  if (seq === openSeq && isBotChat(chat) && !msgs.size && !chat.last_message) {
     const c = chat;
     $('messages').append(h('div', { class: 'bot-start' }, h('div', { class: 'muted' }, 'Это бот. Нажмите, чтобы начать.'), h('button', { class: 'btn primary', onclick: (e) => { e.currentTarget.parentElement.remove(); startBot(c); } }, 'ЗАПУСТИТЬ')));
   }
@@ -488,6 +500,29 @@ function actionText(a) {
   }
 }
 
+// Плашки дат «прилипают» к верху. Чтобы даты разных дней не ложились друг на друга,
+// следующая выталкивает предыдущую вверх, как в Telegram, а полностью закрытая скрывается.
+function watchDays(list) {
+  let q = false;
+  const run = () => {
+    q = false;
+    const days = [...list.querySelectorAll(':scope > .day')];
+    const box = days.map((d) => d.getBoundingClientRect());
+    days.forEach((d, i) => {
+      const over = i + 1 < days.length ? Math.max(0, box[i].bottom + 4 - box[i + 1].top) : 0;
+      const label = d.firstElementChild;
+      const hide = over >= box[i].height;
+      label.style.visibility = hide ? 'hidden' : '';
+      label.style.transform = over && !hide ? `translateY(${-over}px)` : '';
+    });
+  };
+  const soon = () => { if (!q) { q = true; requestAnimationFrame(run); } };
+  list.addEventListener('scroll', soon, { passive: true });
+  list.addEventListener('load', soon, true); // картинка загрузилась — высоты сдвинулись
+  new MutationObserver(soon).observe(list, { childList: true });
+  new ResizeObserver(soon).observe(list);
+}
+
 // ---------- загрузка истории ----------
 
 async function fetchHistory(from, offset, limit) {
@@ -519,7 +554,7 @@ function mergeKept(lo, hi) {
 async function loadOlder(first = false) {
   if (loadingOlder || reachedStart || !chat || forumList) return;
   loadingOlder = true;
-  const chatId = chat.id;
+  const view = viewSeq;
   const list = $('messages');
   const beforeH = list.scrollHeight;
   const beforeTop = list.scrollTop;
@@ -528,9 +563,18 @@ async function loadOlder(first = false) {
     let from = oldest;
     for (let i = 0; i < 4 && got.length < 40; i++) {
       const r = await fetchHistory(from, 0, 50);
-      if (chat?.id !== chatId) return;
+      if (view !== viewSeq) return;
       const fresh = r.filter((m) => m.id !== from && !msgs.has(m.id) && !got.some((g) => g.id === m.id));
-      if (!fresh.length) { reachedStart = true; break; }
+      if (!fresh.length) {
+        // Telegram ещё не отдал историю, хотя последнее сообщение известно, — это не пустой чат, спросим ещё раз
+        if (first && !got.length && i < 3 && chat.last_message && inView(chat.last_message)) {
+          await new Promise((ok) => setTimeout(ok, 350));
+          if (view !== viewSeq) return;
+          continue;
+        }
+        reachedStart = true;
+        break;
+      }
       got.push(...fresh);
       from = Math.min(...r.map((m) => m.id));
     }
@@ -546,19 +590,19 @@ async function loadOlder(first = false) {
     else list.scrollTop = list.scrollHeight - beforeH + beforeTop;
     if (first) readVisible();
   } catch (e) {
-    toast(e.message, 'bad');
+    if (view === viewSeq) toast(e.message, 'bad');
   } finally {
-    loadingOlder = false;
+    if (view === viewSeq) loadingOlder = false;
   }
 }
 
 async function loadNewer() {
   if (loadingNewer || atLatest || !chat || !newest || forumList) return;
   loadingNewer = true;
-  const chatId = chat.id;
+  const view = viewSeq;
   try {
     const r = await fetchHistory(newest, -49, 50);
-    if (chat?.id !== chatId) return;
+    if (view !== viewSeq) return;
     const fresh = r.filter((m) => m.id > newest);
     if (!fresh.length) { atLatest = true; missed = 0; updateFab(); return; }
     for (const m of fresh) msgs.set(m.id, m);
@@ -574,16 +618,16 @@ async function loadNewer() {
   } catch (e) {
     toast(e.message, 'bad');
   } finally {
-    loadingNewer = false;
+    if (view === viewSeq) loadingNewer = false;
   }
 }
 
 // Загрузить переписку вокруг сообщения (переход к ответу, закрепу, результату поиска, непрочитанным).
 async function loadAround(id, { divider = false, flash = false } = {}) {
-  const chatId = chat.id;
   resetView();
+  const view = viewSeq;
   const r = await fetchHistory(id, -25, 50).catch((e) => { toast(e.message, 'bad'); return []; });
-  if (chat?.id !== chatId) return;
+  if (view !== viewSeq) return;
   if (!r.length) { await loadOlder(true); return; }
   for (const m of r) msgs.set(m.id, m);
   oldest = Math.min(...r.map((m) => m.id));
@@ -672,6 +716,7 @@ function addMessage(m, live) {
   const list = $('messages');
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 150;
   const prev = msgs.get(sortedIds().at(-1));
+  list.querySelector('.bot-start')?.remove();
   msgs.set(m.id, m);
   newest = Math.max(newest, m.id);
   const album = albumOf(m);

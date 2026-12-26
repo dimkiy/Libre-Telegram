@@ -191,3 +191,21 @@ body.has-player #view-chats #chat { padding-bottom: 74px; }
 .toast.bad { background: var(--danger); }
 .tgs canvas { display: block; width: 100%; height: 100%; }
 body.idle *, body.idle *::before, body.idle *::after { animation-play-state: paused !important; }
+
+/* ---------- загрузка ---------- */
+.spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: var(--libre); animation: spin .8s linear infinite; }
+.loader { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 28px 12px; color: var(--g-text2); font-size: 14px; animation: loader-in .2s .15s both; }
+@keyframes loader-in { from { opacity: 0; } }
+#messages > .loader { margin: auto; padding: 8px 16px; border-radius: 18px; background: var(--service); color: var(--service-text); }
+#player-bar.loading [data-act="play"] { position: relative; }
+#player-bar.loading [data-act="play"]::after { content: ""; position: absolute; inset: -4px; border-radius: 22px; border: 2px solid transparent; border-top-color: #f2f1ee; border-bottom-color: #f2f1ee; animation: pulse .6s ease-in-out infinite alternate; }
+
+/* ---------- контраст второстепенных подписей: не ниже 4,5:1 ---------- */
+[data-theme="night"], [data-theme="amoled"] { --gray-text: rgba(255, 255, 255, .58); }
+[data-theme="darkblue"] { --gray-text: #97a5b3; }
+[data-theme="blue"], [data-theme="day"], [data-theme="arctic"] { --gray-text: #686c70; }
+.search-field.searching .sf-ic { border-radius: 50%; width: 16px; height: 16px; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: var(--libre); animation: spin .8s linear infinite; }
+.search-field.searching .sf-ic > * { display: none; }
+[data-theme="tg"] { --gray-text: #8598ab; }
+[data-theme="tg-light"] { --gray-text: #6c7075; }
+:root[data-theme]:not([data-theme="amoled"]) { --message: var(--gray-text); --date: var(--gray-text); }

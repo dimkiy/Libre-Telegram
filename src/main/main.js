@@ -13,7 +13,7 @@ const { Store } = require('./store');
 const { LibreCloud } = require('./cloud');
 const phoneImport = require('./phone-import');
 
-const APP_VERSION = '0.7.1';
+const APP_VERSION = '1.0.0';
 // Установленная и переносная версии хранят всё в одной папке (%APPDATA%\libre-desktop),
 // чтобы фон, подарки и настройки не терялись при переходе с одной на другую.
 // Старая переносная хранила данные рядом с .exe (Libre-data) — их переносим при первом запуске.

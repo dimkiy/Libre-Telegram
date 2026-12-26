@@ -1,7 +1,7 @@
 // Стикеры и GIF в панели у поля ввода, как в Telegram: недавние, избранные, установленные наборы, поиск;
 // GIF — сохранённые в облаке Telegram и поиск через бота @gif. Всё берётся из аккаунта Telegram,
 // поэтому совпадает с официальным приложением (сохранили GIF тут — он есть и на телефоне).
-import { h, clear, fileUrl, minithumb, toast, contextMenu, loopVideo, debounce } from './util.js';
+import { h, clear, fileUrl, minithumb, toast, contextMenu, loopVideo, debounce, loader } from './util.js';
 import { td, state, download } from './state.js';
 import { stickerView } from './sticker.js';
 import { sendFromPanel } from './chat.js';
@@ -108,6 +108,7 @@ export function stickersPane(box, close, post = sendFromPanel) {
   }).catch(() => {});
   tabs.addEventListener('wheel', (e) => { if (e.deltaY) { tabs.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
+  search.addEventListener('input', () => { if (search.value.trim()) clear(body).append(loader('Поиск…')); });
   search.addEventListener('input', debounce(async () => {
     const q = search.value.trim();
     if (!q) return showHome(home);
@@ -175,6 +176,7 @@ export function gifsPane(box, close, send = sendFromPanel, chatOf = () => window
       const chatId = chatOf() || state.me?.id;
       const r = await td({ _: 'getInlineQueryResults', bot_user_id: bot, chat_id: chatId, user_location: null, query, offset: next });
       if (my !== seq) return;
+      body.querySelector('.loader')?.remove();
       queryId = r.inline_query_id;
       next = r.next_offset || null;
       const qid = queryId;
@@ -192,6 +194,7 @@ export function gifsPane(box, close, send = sendFromPanel, chatOf = () => window
     } finally { loading = false; }
   };
   body.addEventListener('scroll', () => { if (query && body.scrollTop + body.clientHeight > body.scrollHeight - 300) more(); }, { passive: true });
+  search.addEventListener('input', () => { if (search.value.trim()) clear(body).append(loader('Поиск…')); });
   search.addEventListener('input', debounce(() => {
     query = search.value.trim();
     seq++;
@@ -199,7 +202,7 @@ export function gifsPane(box, close, send = sendFromPanel, chatOf = () => window
     loading = false;
     clear(grid);
     if (!query) { showSaved(); return; }
-    clear(body).append(grid);
+    clear(body).append(loader('Поиск…'), grid);
     more();
   }, 400));
   showSaved();

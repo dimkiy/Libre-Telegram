@@ -1,5 +1,5 @@
 // Список чатов: папки из аккаунта, «Все чаты» и «Архив» (с PIN, как PrizmaArchiveLock), поиск, статусы Libre.
-import { loopVideo } from './util.js';
+import { loopVideo, loader } from './util.js';
 import { h, clear, fileUrl, minithumb, initials, gradientFor, shortDate, debounce, modal, toast, contextMenu } from './util.js';
 import { icon } from './icons.js';
 import { isMuted } from './notify.js';
@@ -17,6 +17,7 @@ const folderUnread = new Map(); // ключ списка -> непрочитан
 const listKey = (l) => (l._ === 'chatListFolder' ? 'f' + l.chat_folder_id : l._);
 let query = '';
 let searchResults = null;
+let searching = false; // ответ сервера ещё не пришёл
 let archiveUnlocked = false;
 let selectedId = 0;
 const loaded = {};
@@ -74,11 +75,21 @@ export function initChats() {
   renderTabs();
 
   let searchSeq = 0;
-  search.addEventListener('input', debounce(async () => {
+  const setSearching = (v) => { searching = v; search.parentElement.classList.toggle('searching', v); };
+  search.addEventListener('input', () => {
+    // прежние результаты убираем сразу: пока сервер ищет, показываем совпадения среди загруженных чатов
     query = search.value.trim();
     const seq = ++searchSeq;
     box.scrollTop = 0;
-    if (!query) { searchResults = null; render(); return; }
+    if (!query) { setSearching(false); searchResults = null; render(); return; }
+    const q = query.toLowerCase();
+    searchResults = [...state.chats.values()].filter((c) => c.positions?.length && c.title?.toLowerCase().includes(q)).map((c) => c.id).slice(0, 30);
+    setSearching(true);
+    render();
+    find(seq);
+  });
+  const find = debounce(async (seq) => {
+    if (seq !== searchSeq) return;
     try {
       const [local, remote] = await Promise.all([
         td({ _: 'searchChats', query, limit: 30 }),
@@ -89,11 +100,12 @@ export function initChats() {
       // пока шёл запрос, текст поиска могли изменить или стереть — старый ответ не показываем
       if (seq !== searchSeq) return;
       searchResults = ids;
+      setSearching(false);
       render();
     } catch (e) {
-      if (seq === searchSeq) toast(e.message, 'bad');
+      if (seq === searchSeq) { setSearching(false); render(); toast(e.message, 'bad'); }
     }
-  }, 250));
+  }, 250);
 
   const rerender = schedule(render, 160);
   const repaint = schedule(() => paint(box, true));
@@ -294,7 +306,7 @@ function paint(box = document.getElementById('chatlist'), onlyIfMoved = false) {
   painted = key;
   const items = chats.slice(from, to).map((c) => row(c, hideNames));
   clear(box).append(h('div', { class: 'vspace', style: { height: from * rowH + 'px' } }), ...items, h('div', { class: 'vspace', style: { height: (chats.length - to) * rowH + 'px' } }));
-  if (!chats.length) box.append(h('div', { class: 'empty' }, searchResults ? 'Ничего не найдено' : list._ === 'chatListFolder' ? 'В этой папке пока нет чатов' : 'Загрузка чатов…'));
+  if (!chats.length) box.append(searching ? loader('Поиск…') : h('div', { class: 'empty' }, searchResults ? 'Ничего не найдено' : list._ === 'chatListFolder' ? 'В этой папке пока нет чатов' : 'Загрузка чатов…'));
   if (!searchResults && chats.length && to >= chats.length - 10) loadMore(list);
 }
 
