@@ -3,7 +3,7 @@
 // история правок, «всегда в сети») и передаёт события в окно.
 
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net, nativeImage, screen, session } = require('electron');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -70,6 +70,21 @@ const DEFAULT_SETTINGS = {
   cloudSync: true,        // сохранять настройки в Libre Cloud
   // свой интерфейс
   look: { accent: '', outBubble: '', radius: 17, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true },
+  glass: false,           // «Стекло»: обои на всё окно, полупрозрачные панели
+  // null — включается вместе со «Стеклом»; true/false — выбор человека
+  sideRail: null, island: null, chatLyrics: null, ambient: null, rowBanners: null,
+  userTheme: '',          // своя тема из файла (ui.themes)
+  quickTabs: false,       // вкладки быстрых чатов под перепиской
+  timeSeconds: false,     // секунды во времени сообщений
+  boldText: false,        // жирный текст сообщений
+  // оптимизация
+  perf: 'balance',        // ultra | balance | weak | turbo
+  ramLimit: false, ramLimitMb: 768, ramHard: false,
+  // сеть
+  wsProxy: false,         // локальный WebSocket-прокси прямо к серверам Telegram
+  autoMtproto: false,     // искать публичные MTProto-прокси, когда связи нет
+  fastDownload: 0,        // 0 | 1 | 2 — загружать медиа открытого чата заранее
+  fastUpload: false,      // начинать отправку файла, пока вы пишете подпись
 };
 
 const store = new Store(path.join(DATA, 'libre.json'), {
@@ -160,7 +175,7 @@ migrateLegacy();
 // Одна копия на аккаунт (/v1/backup) общая с телефоном: телефонную часть (files) не трогаем,
 // свою кладём рядом в поле desktop — Android-версия его не читает и не стирает свои настройки.
 const zlib = require('node:zlib');
-const SKIP_UI = new Set(['giftCards', 'giftsRx', 'cloudConnected']);
+const SKIP_UI = new Set(['split', 'giftCards', 'giftsRx', 'cloudConnected']);
 async function cloudRoot() {
   try {
     return JSON.parse(zlib.gunzipSync(await cloud.raw('/v1/backup')).toString('utf8'));
@@ -417,6 +432,23 @@ function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+// Отдельные окна чатов и вторая половина экрана — та же страница, клиент TDLib у всех один.
+const paneWins = new Map(); // chatId -> BrowserWindow
+function frames(all = true) {
+  const out = [];
+  for (const w of all ? [win, ...paneWins.values()] : [win]) {
+    if (!w || w.isDestroyed()) continue;
+    try { out.push(...w.webContents.mainFrame.framesInSubtree); } catch { /* страница перезагружается */ }
+  }
+  return out;
+}
+function broadcast(channel, payload, except = null) {
+  for (const f of frames()) {
+    if (f === except) continue;
+    try { f.send(channel, payload); } catch { /* рамку уже закрыли */ }
+  }
+}
+
 function startClient() {
   if (process.env.LIBRE_MOCK) {
     client = require('./mock').createMock(onUpdate); // проверка интерфейса без аккаунта
@@ -463,12 +495,45 @@ const sysProxy = require('./sysproxy').createSysProxy({
   }, 3000),
 });
 
+const netBoost = require('./netboost').createNetBoost({
+  getClient: () => client,
+  getAuth: () => lastAuth,
+  getConn: () => lastConn,
+  setting: (k) => setting(k),
+  load: () => store.get('net.ws'),
+  save: (v) => store.set('net.ws', v),
+  onChange: () => send('libre:proxyChanged', 'boost'),
+  fetchList: async (url) => {
+    if (process.env.LIBRE_MOCK) return ''; // тесты не ходят в сеть
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return (await r.text()).slice(0, 1_000_000);
+  },
+});
+
+const ramGuard = require('./ramguard').createRamGuard({
+  app,
+  setting: (k) => setting(k),
+  clean: () => freeMemory(),
+  restart: () => win?.webContents.reload(),
+  isHidden: () => !!win && !win.isDestroyed() && (win.isMinimized() || !win.isVisible()),
+});
+// освободить память: кэши картинок и анимаций в окнах, кэш сети, сборка мусора
+async function freeMemory() {
+  broadcast('libre:trim');
+  if (!win || win.isDestroyed()) return;
+  await win.webContents.session.clearCache().catch(() => {});
+  const d = win.webContents.debugger;
+  if (d.isAttached() || win.webContents.isDevToolsOpened()) return;
+  try { d.attach('1.3'); await d.sendCommand('HeapProfiler.collectGarbage'); } catch { /* не вышло — кэши всё равно очищены */ } finally { try { d.detach(); } catch { /* не подключались */ } }
+}
+
 function onUpdate(u) {
   switch (u._) {
     case 'updateAuthorizationState':
       lastAuth = u.authorization_state;
       if (u.authorization_state._ === 'authorizationStateReady') onReady();
-      if (!process.env.LIBRE_MOCK && /Wait(PhoneNumber)$|Ready$/.test(u.authorization_state._)) sysProxy.tick();
+      if (!process.env.LIBRE_MOCK && /Wait(PhoneNumber)$|Ready$/.test(u.authorization_state._)) { sysProxy.tick(); netBoost.tick(); }
       if (u.authorization_state._ === 'authorizationStateClosed') {
         client = null;
         me = null;
@@ -496,7 +561,7 @@ function onUpdate(u) {
       }
       break;
   }
-  if (u) send('td:update', u);
+  if (u) broadcast('td:update', u);
 }
 
 async function onReady() {
@@ -545,7 +610,7 @@ function onDeleted(u) {
     }
   }
   pruneKept();
-  if (kept.length) { send('libre:kept', { chat_id: u.chat_id, message_ids: kept }); store.set('sync.dirty', true); }
+  if (kept.length) { broadcast('libre:kept', { chat_id: u.chat_id, message_ids: kept }); store.set('sync.dirty', true); }
   return gone.length ? { ...u, message_ids: gone } : null;
 }
 
@@ -573,11 +638,18 @@ function onEdited(u) {
 }
 
 // Вызовы TDLib из окна проходят через фильтр приватности.
-async function invoke(req) {
+const openIn = new Map(); // рамка окна -> открытый в ней чат
+async function invoke(req, from = '') {
   if (!client) throw new Error('Клиент Telegram не запущен');
   switch (req._) {
+    case 'openChat': if (from) openIn.set(from, req.chat_id); break;
+    case 'closeChat':
+      if (from) openIn.delete(from);
+      if ([...openIn.values()].includes(req.chat_id)) return { _: 'ok', libre_skipped: true }; // чат открыт в другом окне
+      break;
     case 'viewMessages':
-      if (setting('invisibleRead') && !req.libre_force) {
+      // «Нечитайка»: этот чат остаётся непрочитанным, пока не отметите его сами
+      if ((setting('invisibleRead') || store.get('ui.keepUnread')?.[req.chat_id]) && !req.libre_force) {
         return { _: 'ok', libre_skipped: true };
       }
       delete req.libre_force;
@@ -611,19 +683,26 @@ async function invoke(req) {
 
 const RENDERER_KEYS = /^(settings|music|ui)(\.|$)/;
 
-function handle(channel, fn) {
-  ipcMain.handle(channel, async (_e, ...args) => {
+// с нашими функциями говорит только наша страница
+const pagePath = (u) => { try { return fileURLToPath(String(u).split(/[?#]/)[0]).toLowerCase(); } catch { return ''; } };
+const INDEX_PATH = path.join(__dirname, '..', 'renderer', 'index.html').toLowerCase();
+const ours = (e) => pagePath(e.senderFrame?.url) === INDEX_PATH;
+const winOf = (e) => BrowserWindow.fromWebContents(e.sender) || win;
+const frameKey = (e) => `${e.sender.id}:${e.senderFrame?.frameTreeNodeId ?? 0}`;
+function handle(channel, fn, withEvent = false) {
+  ipcMain.handle(channel, async (e, ...args) => {
     try {
-      return { ok: true, value: await fn(...args) };
+      if (!ours(e) && !(toastWin && !toastWin.isDestroyed() && e.sender === toastWin.webContents)) throw new Error('нет доступа');
+      return { ok: true, value: await (withEvent ? fn(e, ...args) : fn(...args)) };
     } catch (e) {
       return { ok: false, error: e?.message || String(e), status: e?.status ?? e?.code };
     }
   });
 }
 
-handle('td:invoke', (req) => invoke(req));
-handle('td:start', () => {
-  if (!client) startClient();
+handle('td:invoke', (e, req) => invoke(req, frameKey(e)), true);
+handle('td:start', async () => {
+  if (!client) { await netBoost.prepare(); startClient(); }
   return { started: !!client, auth: lastAuth, conn: lastConn };
 });
 // Перезапуск движка на шаге ввода номера. После неудачных попыток (мёртвый прокси, Telegram был заблокирован)
@@ -655,13 +734,16 @@ handle('store:get', (k) => {
   if (!RENDERER_KEYS.test(k)) throw new Error('нет доступа');
   return store.get(k);
 });
-handle('store:set', (k, v) => {
+handle('store:set', (e, k, v) => {
   if (!RENDERER_KEYS.test(k)) throw new Error('нет доступа');
   store.set(k, v);
   if (/^settings\.(hideOnline|alwaysOnline)$/.test(k)) applyOnline();
+  if (/^settings\.(wsProxy|autoMtproto)$/.test(k)) netBoost.tick();
+  if (/^settings\.ram/.test(k)) ramGuard.sync();
+  if (frames().length > 1) broadcast('libre:stored', { k, v }, e.senderFrame);
   if (!/^(ui\.(giftCards|giftsRx|cloudSavedAt|cloudConnected)|music\.recent|music\.bioBackup)/.test(k)) { syncSoon(); tgSoon(); }
   return true;
-});
+}, true);
 
 handle('libre:kept', (chatId) => {
   const all = store.get('kept') || {};
@@ -732,18 +814,30 @@ handle('settings:importFolder', async () => {
 });
 
 // Перенос настроек, PIN архива, плейлистов и эквалайзера с телефона (облачная копия PrizmaBackup).
-handle('phone:info', () => cloud.call('GET', '/v1/backup?info=1').catch((e) => { if (e.status === 404) return null; throw e; }));
+// открытый плейлист: телефон сам держит его на сервере Libre, даже когда облачной копии нет
+const openPlaylist = async () => {
+  const r = await cloud.call('GET', '/v1/playlist/' + me.id).catch(() => null);
+  return Array.isArray(r?.tracks) ? { name: String(r.name || 'Плейлист').slice(0, 64), tracks: r.tracks.filter(Boolean).map((t) => ({ title: String(t.t || ''), performer: String(t.a || ''), duration: Number(t.d) || 0, src: typeof t.src === 'string' ? t.src : '' })) } : null;
+};
+handle('phone:info', async () => {
+  const info = await cloud.call('GET', '/v1/backup?info=1').catch((e) => { if (e.status === 404) return null; throw e; });
+  if (info) return info;
+  const open = me ? await openPlaylist() : null;
+  return open?.tracks.length ? { openOnly: true, name: open.name, count: open.tracks.length } : null;
+});
 handle('phone:import', async (what = {}) => {
   if (!client || !me) throw new Error('Сначала войдите в Telegram');
-  let buf;
+  let buf = null;
+  const open = what.music === false ? null : await openPlaylist();
   try {
     buf = await cloud.raw('/v1/backup');
   } catch (e) {
-    if (e.status === 404) throw new Error('На сервере нет копии. На телефоне: Настройки Libre → Облачная копия → Сохранить.');
-    throw e;
+    if (e.status === 404 && !open) throw new Error('На сервере нет копии. На телефоне: Настройки Libre → Облачная копия → Сделать копию сейчас.');
+    if (e.status !== 404) throw e;
   }
-  const data = phoneImport.convert(phoneImport.unpack(buf));
-  const done = { settings: 0, playlists: 0, tracks: 0, lost: 0, pin: false, eq: false, gifts: 0, colors: 0 };
+  const data = buf ? phoneImport.convert(phoneImport.unpack(buf))
+    : { settings: {}, pinSha: null, eq: null, gifts: null, dialogColors: [], playlists: [{ phoneId: 'open', name: open.name, tracks: open.tracks }] };
+  const done = { settings: 0, playlists: 0, tracks: 0, lost: 0, found: 0, missing: [], pin: false, eq: false, gifts: 0, colors: 0 };
   if (what.settings !== false) {
     for (const [k, v] of Object.entries(data.settings)) { store.set('settings.' + k, v); done.settings++; }
     if (data.pinSha) { store.set('pin', { sha: data.pinSha }); done.pin = true; }
@@ -757,9 +851,17 @@ handle('phone:import', async (what = {}) => {
     }
   }
   if (what.music !== false) {
-    const { playlists, lost } = await phoneImport.resolvePlaylists(data.playlists, client);
-    const mine = (store.get('music.playlists') || []).filter((p) => !playlists.some((x) => x.id === p.id));
-    store.set('music.playlists', [...mine, ...playlists]);
+    let shown = 0;
+    const { playlists, lost, missing, found } = await phoneImport.resolvePlaylists(data.playlists, client, {
+      openTracks: open?.tracks || [],
+      onProgress: (n, total) => { if (Date.now() - shown > 300 || n === total) { shown = Date.now(); broadcast('libre:phone', { n, total }); } },
+    });
+    // копия с телефона полнее открытого плейлиста: раньше перенесённый отдельно он больше не нужен
+    const mine = (store.get('music.playlists') || []).filter((p) => !(buf && p.id === 'phoneopen'));
+    store.set('music.playlists', phoneImport.mergePlaylists(mine, playlists));
+    done.found = found;
+    done.missing = missing.slice(0, 30);
+    if (what.files) saveTracks(playlists.flatMap((p) => p.tracks));
     done.playlists = playlists.length;
     done.tracks = playlists.reduce((n, p) => n + p.tracks.length, 0);
     done.lost = lost;
@@ -768,6 +870,24 @@ handle('phone:import', async (what = {}) => {
   store.flush();
   return done;
 });
+// песни из плейлистов на диск, чтобы слушать без интернета: по одной и с низким приоритетом, чат не тормозит
+let saving = false;
+async function saveTracks(tracks) {
+  if (saving) return;
+  saving = true;
+  let ok = 0;
+  const cl = client;
+  for (const t of [...new Map(tracks.map((x) => [x.chatId + ':' + x.msgId, x])).values()]) {
+    if (client !== cl) break;
+    try {
+      const m = await cl.invoke({ _: 'getMessage', chat_id: t.chatId, message_id: t.msgId });
+      const f = await cl.invoke({ _: 'downloadFile', file_id: m.content.audio.audio.id, priority: 1, offset: 0, limit: 0, synchronous: true });
+      if (f.local?.is_downloading_completed) ok++;
+    } catch { /* этот трек скачается при воспроизведении */ }
+  }
+  saving = false;
+  broadcast('libre:phone', { saved: ok, of: tracks.length });
+}
 handle('cloud:upload', async (method, p, filePath) => cloud.call(method, p, fs.readFileSync(filePath)));
 handle('cloud:server', () => ({ host: cloud.host(), bot: cloud.bot(), enabled: cloud.enabled() }));
 handle('cloud:setServer', ({ host, bot, enabled }) => {
@@ -794,13 +914,64 @@ handle('music:lyrics', async ({ artist, title, duration }) => {
   return { syncedLyrics: j.syncedLyrics, plainLyrics: j.plainLyrics, instrumental: !!j.instrumental };
 });
 
-handle('file:pick', async (opts = {}) => {
-  const r = await dialog.showOpenDialog(win, {
+handle('file:pick', async (e, opts = {}) => {
+  const r = await dialog.showOpenDialog(winOf(e), {
     properties: ['openFile', ...(opts.multi ? ['multiSelections'] : [])],
     filters: opts.wallpaper ? [{ name: 'Картинки и видео', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'mp4', 'webm', 'mov'] }]
       : opts.images ? [{ name: 'Изображения', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }] : [],
   });
   return r.canceled ? [] : r.filePaths;
+}, true);
+
+// темы оформления: обычный текст JSON, проверяет его окно (js/usertheme.js)
+handle('theme:load', async (e) => {
+  const r = await dialog.showOpenDialog(winOf(e), { title: 'Тема Libre', properties: ['openFile'], filters: [{ name: 'Темы Libre', extensions: ['json', 'libretheme'] }] });
+  if (r.canceled) return null;
+  if (fs.statSync(r.filePaths[0]).size > 256 * 1024) throw new Error('Файл темы слишком большой');
+  return fs.readFileSync(r.filePaths[0], 'utf8');
+}, true);
+handle('theme:save', async (e, name, text) => {
+  if (typeof text !== 'string' || text.length > 256 * 1024) throw new Error('неверная тема');
+  const r = await dialog.showSaveDialog(winOf(e), { defaultPath: path.join(app.getPath('documents'), String(name || 'Тема').replace(/[\\/:*?"<>|]/g, '_') + '.json'), filters: [{ name: 'Темы Libre', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, text);
+  return r.filePath;
+}, true);
+
+handle('perf:stats', () => ramGuard.stats());
+handle('perf:clean', async () => { const a = ramGuard.stats().mem; await freeMemory(); return a; });
+handle('net:status', () => netBoost.status());
+handle('net:force', (kind) => netBoost.force(kind));
+
+// чат в отдельном окне
+handle('pane:window', (id) => {
+  id = Number(id);
+  if (!Number.isSafeInteger(id) || !id) throw new Error('неверный чат');
+  const old = paneWins.get(id);
+  if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return true; }
+  const w = new BrowserWindow({
+    width: 560, height: 760, minWidth: 380, minHeight: 420, backgroundColor: '#181819', title: 'Libre', autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'renderer', 'icon.png'), titleBarStyle: 'hidden', titleBarOverlay: { color: '#181819', symbolColor: '#aab4be', height: 30 },
+    webPreferences: pageOptions(),
+  });
+  paneWins.set(id, w);
+  const wc = w.webContents.id;
+  guardPage(w);
+  w.on('focus', () => { broadcast('libre:focus', true); if (me && !setting('hideOnline')) applyOnline(); });
+  w.on('blur', () => setTimeout(onBlur, 50));
+  w.on('closed', () => {
+    paneWins.delete(id);
+    for (const [k, chatId] of [...openIn]) if (k.startsWith(wc + ':')) { openIn.delete(k); if (client && ![...openIn.values()].includes(chatId)) client.invoke({ _: 'closeChat', chat_id: chatId }).catch(() => {}); }
+  });
+  w.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), { query: { pane: String(id), win: '1' } });
+  return true;
+});
+// просьба из окна чата к главному окну: включить трек, открыть раздел
+handle('relay', (type, detail) => {
+  if (!['play', 'enqueue', 'view', 'settings-open', 'music-chat', 'open-main'].includes(type)) throw new Error('нет доступа');
+  if (type !== 'play' && type !== 'enqueue' && win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  send('libre:relay', { type, detail });
+  return true;
 });
 handle('file:temp', (bytes, ext) => {
   const dir = path.join(DATA, 'tmp');
@@ -911,6 +1082,9 @@ function placeToast(height) {
 
 handle('toast:show', async (n) => {
   if (!n || typeof n !== 'object') return false;
+  // чат уже открыт перед глазами в другом окне или рядом
+  const shown = [win, ...paneWins.values()].find((w) => w && !w.isDestroyed() && w.isFocused());
+  if (shown && [...openIn].some(([k, c]) => k.startsWith(shown.webContents.id + ':') && c === n.chatId)) return false;
   const id = String(n.id || Date.now());
   toastMeta.set(id, { chatId: n.chatId, msgId: n.msgId });
   if (toastMeta.size > 50) toastMeta.delete(toastMeta.keys().next().value);
@@ -980,12 +1154,14 @@ function scheduleTrim(hidden) {
   }, 60_000);
 }
 
-handle('win:titlebar', (color, symbol) => {
+handle('win:titlebar', (e, color, symbol) => {
+  const win = winOf(e);
+  if (e.senderFrame !== e.sender.mainFrame) return false;
   const ok = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   if (!win || !ok(color) || !ok(symbol) || typeof win.setTitleBarOverlay !== 'function') return false;
   win.setTitleBarOverlay({ color, symbolColor: symbol, height: 30 });
   return true;
-});
+}, true);
 
 // иконка окна и панели задач (PrizmaAppIcon): картинку рисует окно, сюда приходит PNG
 handle('win:icon', (png) => {
@@ -1039,6 +1215,31 @@ handle('link:open', (url) => {
 
 // ---------- окно ----------
 
+const pageOptions = () => ({
+  preload: path.join(__dirname, 'preload.js'),
+  contextIsolation: true,
+  nodeIntegration: false,
+  nodeIntegrationInSubFrames: true, // мост нужен и второй половине экрана (та же страница в рамке)
+  sandbox: true,
+  spellcheck: true,
+  // скрытое окно автотеста не должно засыпать: иначе таймеры (черновики, снег) срабатывают раз в минуту
+  backgroundThrottling: !process.argv.some((a) => a.startsWith('--smoke-')),
+});
+function guardPage(w) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e) => e.preventDefault());
+  // в рамке может открыться только наша страница
+  w.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !(pagePath(e.url) === INDEX_PATH && e.url.includes('?pane='))) e.preventDefault(); });
+}
+function onBlur() {
+  if (BrowserWindow.getFocusedWindow() && BrowserWindow.getFocusedWindow() !== toastWin) return; // перешли в другое окно Libre
+  broadcast('libre:focus', false);
+  if (me && !setting('alwaysOnline') && !setting('hideOnline')) client?.invoke({ _: 'setOption', name: 'online', value: { _: 'optionValueBoolean', value: false } }).catch(() => {});
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1200,
@@ -1052,30 +1253,19 @@ function createWindow() {
     // без системной шапки Windows: тонкая полоса в цвете темы и кнопки окна поверх, как в Telegram Desktop
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#17212b', symbolColor: '#aab4be', height: 30 },
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: true,
-      // скрытое окно автотеста не должно засыпать: иначе таймеры (черновики, снег) срабатывают раз в минуту
-      backgroundThrottling: !process.argv.some((a) => a.startsWith('--smoke-')),
-    },
+    webPreferences: pageOptions(),
   });
   Menu.setApplicationMenu(null);
-  win.on('closed', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy(); });
+  win.on('closed', () => { for (const w of [...paneWins.values()]) if (!w.isDestroyed()) w.destroy(); if (toastWin && !toastWin.isDestroyed()) toastWin.destroy(); });
   win.on('minimize', () => scheduleTrim(true));
   win.on('hide', () => scheduleTrim(true));
   win.on('restore', () => scheduleTrim(false));
   win.on('show', () => scheduleTrim(false));
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.on('focus', () => { send('libre:focus', true); if (me && !setting('hideOnline')) applyOnline(); });
-  win.on('blur', () => { send('libre:focus', false); if (me && !setting('alwaysOnline') && !setting('hideOnline')) client?.invoke({ _: 'setOption', name: 'online', value: { _: 'optionValueBoolean', value: false } }).catch(() => {}); });
+  guardPage(win);
+  ramGuard.sync();
+  win.on('focus', () => { broadcast('libre:focus', true); if (me && !setting('hideOnline')) applyOnline(); });
+  win.on('blur', () => setTimeout(onBlur, 50));
   if (process.argv.includes('--devtools')) win.webContents.openDevTools({ mode: 'detach' });
   // --smoke=файл.png: проверка сборки — снимок окна и ошибки консоли, затем выход.
   const smoke = process.argv.find((a) => a.startsWith('--smoke='));
@@ -1429,7 +1619,7 @@ function runSmokeUi(dir) {
       await log('перевод выключен', `document.querySelectorAll('.translation').length`);
       await click('#chat-head .icon-btn[title="Ещё"]'); await wait(300);
       await clickByText('.ctx .ctx-item', 'Фон этого чата'); await wait(500);
-      await clickByText('.wp-tab', 'Живой'); await wait(300);
+      await clickByText('.wp-tab', 'Градиент в движении'); await wait(300);
       await js(`document.querySelectorAll('.wp-pal')[3].click()`); await wait(200); await shot('26-wallpaper-picker');
       await clickByText('.wp-modal .btn.primary', 'Применить'); await wait(600); await shot('27-wallpaper-chat');
       await log('фон чата', `document.getElementById('wallpaper')?.className + ' | живой: ' + !!document.querySelector('#wallpaper .wp-live')`);
@@ -1586,10 +1776,11 @@ function runSmokeUi(dir) {
       await log('меню настроек', `[...document.querySelectorAll('#settings-body .menu-label')].map(n => n.textContent).join(' | ')`);
       const openMenu = (label) => js(`[...document.querySelectorAll('#settings-body .menu-row')].find(b => b.textContent.includes(${JSON.stringify(label)}))?.click()`);
       const backBtn = () => js(`document.querySelector('#view-settings .page-head .icon-btn')?.click()`);
-      await openMenu('Прокси и Tor'); await wait(700); await shot('46-proxy');
+      await openMenu('Сеть и прокси'); await wait(700); await shot('46-proxy');
       await log('прокси', `document.querySelector('#view-settings h1').textContent + ' | строк: ' + document.querySelectorAll('#settings-body .set-row').length`);
-      await js(`document.querySelector('#settings-body .switch input').click()`); await wait(1200);
-      await log('Tor без Tor Browser', `document.querySelector('#settings-body .switch input').checked`);
+      const torRow = `[...document.querySelectorAll('#settings-body .set-row')].find((r) => r.textContent.includes('через Tor')).querySelector('input')`;
+      await js(torRow + '.click()'); await wait(1200);
+      await log('Tor без Tor Browser', torRow + '.checked');
       await backBtn(); await wait(300);
       await openMenu('Интерфейс'); await wait(700);
       await js(`document.querySelectorAll('.icon-pick')[2].click()`); await wait(600); await shot('47-icons');

@@ -12,7 +12,7 @@ function fileFor(seq) {
   const f = MAP[key(seq)];
   if (!f) return null;
   // значки до U+2600 (©, ®, ™, стрелки) без FE0F в тексте оставляем буквами, как Telegram
-  if (!seq.includes('️') && [...seq].length === 1 && seq.codePointAt(0) < 0x2600) return null;
+  if (!seq.includes('️') && [...seq].length === 1 && seq.codePointAt(0) < 0x2600 && !/\p{Emoji_Presentation}/u.test(seq)) return null;
   return f;
 }
 

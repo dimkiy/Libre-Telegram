@@ -11,14 +11,15 @@ import { giftsSection, hex, sendGiftTo, profileGiftStickers } from './gifts.js';
 import { stickerView } from './sticker.js';
 import { libreCard, libreProfile, forgetProfile } from './libreprofile.js';
 import { wallBlock, editStatus, STATUS, clanColor } from './social.js';
+import { coverColors } from './profcolors.js';
+import { isNight } from './look.js';
+import { player } from './player.js';
 import { walletCard, loadCard, cardSettings, openCardEditor } from './wallet.js';
 
 let panel = null;
-let profileColors = new Map(); // id -> profileAccentColor (цвет шапки профиля, как в Telegram)
 let current = null; // { chatId, userId }
 
 export function initInfo() {
-  on('updateProfileAccentColors', (u) => { profileColors = new Map((u.colors || []).map((c) => [c.id, c])); });
   on('wear-changed', () => { if (panel) refreshHead(); });
   on('libre-status-changed', () => { if (panel && current?.userId) { forgetProfile(current.userId); show(current); } });
   on('wallet-changed', () => { const b = panel?.querySelector('.info-wallet'); if (b) clear(b).append(walletCard(cardSettings(), { onclick: openCardEditor })); });
@@ -28,6 +29,7 @@ export function initInfo() {
     show({ chatId: c?.id, userId });
   });
   on('chat-clear', clearHistory);
+  on('chat-leave', (id) => { const c = state.chats.get(id); if (c) leave(c); });
   on('chat', (c) => { if (panel && current?.chatId === c.id) refreshHead(); });
   on('user', (u) => { if (panel && current?.userId === u.id) refreshHead(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && !document.querySelector('.modal-back, .viewer, .ctx')) close(); });
@@ -66,13 +68,10 @@ function paintCover(user, chat) {
   headBox.classList.remove('has-cover', 'has-banner');
   headBox.style.removeProperty('--cover');
   headBox.querySelector('.info-banner')?.remove();
-  const id = user ? user.profile_accent_color_id : chat?.profile_accent_color_id;
-  const pc = id >= 0 ? profileColors.get(id) : null;
-  const theme = document.documentElement.dataset.theme === 'light' ? pc?.light_theme_colors : pc?.dark_theme_colors;
-  const bg = theme?.background_colors || [];
-  if (bg.length) {
+  const bg = coverColors(user || chat, !isNight());
+  if (bg) {
     headBox.classList.add('has-cover');
-    headBox.style.setProperty('--cover', bg.length > 1 ? `linear-gradient(180deg, ${hex(bg[0])}, ${hex(bg[1])})` : hex(bg[0]));
+    headBox.style.setProperty('--cover', `linear-gradient(180deg, ${bg[0]}, ${bg[1]})`);
   }
   if (!user || user.type?._ === 'userTypeBot') return;
   const want = current?.userId;
@@ -148,7 +147,10 @@ async function fillBody(body, chat, userId) {
     const un = user?.usernames?.active_usernames || [];
     if (un.length) rows.push(infoRow('Имя пользователя', un.map((x) => '@' + x).join(', '), () => copy('https://t.me/' + un[0])));
     if (full?.bio?.text) rows.push(infoRow(user?.type?._ === 'userTypeBot' ? 'Описание' : 'О себе', formatted(full.bio)));
-    if (full?.birthdate) rows.push(infoRow('День рождения', new Date(2000, full.birthdate.month - 1, full.birthdate.day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + (full.birthdate.year ? ' ' + full.birthdate.year : '')));
+    if (full?.birthdate) rows.push(infoRow('День рождения', new Date(2000, full.birthdate.month - 1, full.birthdate.day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + (full.birthdate.year ? ' ' + full.birthdate.year : '') + birthdayIn(full.birthdate)));
+    if (full?.first_profile_audio) rows.push(audioRow(full.first_profile_audio));
+    if (full?.personal_chat_id) rows.push(await channelRow(full.personal_chat_id));
+    rows.push(infoRow('ID' + (dcOf(user) ? ' и дата-центр' : ''), String(userId) + (dcOf(user) ? ` · DC${dcOf(user)}` : ''), () => copy(String(userId))));
     if (full?.group_in_common_count) rows.push(infoRow('Общие группы', String(full.group_in_common_count)));
     if (chat && userId !== state.me?.id) actions.push(['chat', 'Написать', () => emit('open-chat', chat.id)]);
     if (userId === state.me?.id) {
@@ -217,6 +219,40 @@ async function fillBody(body, chat, userId) {
   if (chat) body.append(sharedMedia(chat));
   const dangers = actions.filter(([, , , danger]) => danger);
   if (dangers.length) body.append(h('div', { class: 'info-group' }, dangers.map(([ic, label, fn]) => h('button', { class: 'info-row click danger', onclick: fn }, icon(ic, 22), h('span', {}, label)))));
+}
+
+// номер дата-центра Telegram записан в идентификаторе аватарки (file_id): тип и DC — первые два числа
+function dcOf(user) {
+  const id = user?.profile_photo?.small?.remote?.id;
+  if (!id) return 0;
+  try {
+    const raw = atob(id.replace(/-/g, '+').replace(/_/g, '/'));
+    const b = [];
+    for (let i = 0; i < raw.length && b.length < 8; i++) {
+      const c = raw.charCodeAt(i);
+      if (c) b.push(c); else { const n = raw.charCodeAt(++i); for (let k = 0; k < n; k++) b.push(0); }
+    }
+    const dc = b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24);
+    return dc >= 1 && dc <= 5 ? dc : 0;
+  } catch { return 0; }
+}
+function birthdayIn({ day, month }) {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), month - 1, day);
+  if (next < today) next = new Date(now.getFullYear() + 1, month - 1, day);
+  const n = Math.round((next - today) / 86400000);
+  return n === 0 ? ' · сегодня 🎂' : n <= 30 ? ` · через ${n} ${plural(n, 'день', 'дня', 'дней')}` : '';
+}
+// трек из профиля Telegram
+function audioRow(a) {
+  const name = [a.performer, a.title].filter(Boolean).join(' — ') || a.file_name || 'Трек';
+  return h('button', { class: 'info-row click', onclick: () => player.play([{ chatId: 0, msgId: a.audio.id, file: a.audio, title: a.title || a.file_name || 'Трек', performer: a.performer || '', duration: a.duration, cover: a.album_cover_thumbnail?.file || null, mini: a.album_cover_minithumbnail || null }], 0) },
+    icon('music', 22), h('div', {}, h('div', {}, name), h('div', { class: 'muted small' }, 'Музыка в профиле')));
+}
+async function channelRow(id) {
+  const c = state.chats.get(id) || await td({ _: 'getChat', chat_id: id }).catch(() => null);
+  if (!c) return null;
+  return h('button', { class: 'info-row click', onclick: () => emit('open-chat', c.id) }, avatar(c, 36), h('div', {}, h('div', {}, c.title), h('div', { class: 'muted small' }, 'Личный канал')));
 }
 
 // баннер профиля Libre (PrizmaBanner): картинка или видео mp4 до 16 МБ, виден пользователям Libre

@@ -102,8 +102,10 @@ global.__libreMockState = mockState;
 const mockProxies = [];
 let mockStarts = 0;
 
-function createMock(onUpdate) {
+function createMock(sendUpdate) {
   mockStarts++;
+  mockState.supergroups = [];
+  const onUpdate = (u) => { if (u._ === 'updateSupergroup') mockState.supergroups.push(u.supergroup); sendUpdate(u); };
   let nextId = 100;
   const emit = (u) => setTimeout(() => onUpdate(u), 0);
   setTimeout(() => {
@@ -191,6 +193,7 @@ function createMock(onUpdate) {
           auth({ _: 'authorizationStateWaitOtherDeviceConfirmation', link: 'tg://login?token=bW9ja190b2tlbl9mb3JfbGlicmVfZGVza3RvcA' });
           return { _: 'ok' };
         case 'getMe': return users[0];
+        case 'getCurrentState': return { _: 'updates', updates: [...users.map((user) => ({ _: 'updateUser', user })), ...mockState.supergroups.map((supergroup) => ({ _: 'updateSupergroup', supergroup })), ...chats.map((chat) => ({ _: 'updateNewChat', chat }))] };
         case 'getUser': return users.find((u) => u.id === req.user_id);
         case 'getChat': return chats.find((c) => c.id === req.chat_id);
         case 'getChats': return { _: 'chats', chat_ids: chats.filter((c) => c.positions.some((p) => p.list._ === req.chat_list._ && (p.list.chat_folder_id || 0) === (req.chat_list.chat_folder_id || 0))).map((c) => c.id) };
@@ -308,11 +311,16 @@ function createMock(onUpdate) {
         // стикеры, GIF, папки, черновики (0.6.2)
         case 'getInstalledStickerSets': if (req.sticker_type?._ === 'stickerTypeCustomEmoji') return { _: 'stickerSets', total_count: 1, sets: [{ _: 'stickerSetInfo', id: '88', title: 'Огненные', name: 'fire', thumbnail: null, is_installed: true, is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeCustomEmoji' }, size: 3, covers: [] }] };
           return { _: 'stickerSets', total_count: 1, sets: [{ _: 'stickerSetInfo', id: '77', title: 'Котики', name: 'cats', thumbnail: null, is_installed: true, is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeRegular' }, size: 3, covers: [mockSticker(1)] }] };
-        case 'getStickerSet': if (req.set_id === '88') return { _: 'stickerSet', id: '88', title: 'Огненные', name: 'fire', thumbnail: null, is_installed: true, is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeCustomEmoji' }, needs_repainting: false, is_allowed_as_chat_emoji_status: true, is_viewed: true, stickers: ['5001', '5002', '5003'].map(mockCe), emojis: [] };
+        case 'getStickerSet': if (String(req.set_id).startsWith('88')) return { _: 'stickerSet', id: '88', title: 'Огненные', name: 'fire', thumbnail: null, is_installed: true, is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeCustomEmoji' }, needs_repainting: false, is_allowed_as_chat_emoji_status: true, is_viewed: true, stickers: ['5001', '5002', '5003'].map(mockCe), emojis: [] };
           return { _: 'stickerSet', id: req.set_id, title: 'Котики', name: 'cats', thumbnail: null, is_installed: req.set_id === '77', is_archived: false, is_official: false, sticker_type: { _: 'stickerTypeRegular' }, stickers: [1, 2, 3].map(mockSticker), emojis: [] };
+        case 'searchEmojis': return { _: 'emojiKeywords', emoji_keywords: /кот|cat/i.test(req.text) ? ['😺', '🐱', '👋'].map((emoji) => ({ _: 'emojiKeyword', emoji, keyword: req.text })) : [] };
+        case 'getTrendingStickerSets': return { _: 'trendingStickerSets', total_count: 45, is_premium: true, sets: Array.from({ length: Math.min(req.limit, Math.max(0, 45 - req.offset)) }, (_x, i) => ({ _: 'stickerSetInfo', id: '88' + (100 + req.offset + i), title: 'Каталог ' + (req.offset + i + 1), name: 'c' + i, is_installed: false, is_archived: false, sticker_type: { _: 'stickerTypeCustomEmoji' }, size: 3, covers: [] })) };
+        case 'searchStickerSets': return { _: 'stickerSets', total_count: 1, sets: [{ _: 'stickerSetInfo', id: '88', title: 'Огненные', name: 'fire', is_installed: true, is_archived: false, sticker_type: req.sticker_type, size: 3, covers: [] }] };
+        case 'changeStickerSet': mockState.setChanged = [req.set_id, req.is_installed]; return { _: 'ok' };
         case 'getRecentStickers': return { _: 'stickers', stickers: [mockSticker(2)] };
         case 'getFavoriteStickers': return { _: 'stickers', stickers: [mockSticker(3)] };
-        case 'searchStickers': return { _: 'stickers', stickers: [mockSticker(1), mockSticker(2)] };
+        case 'searchStickers': if (req.sticker_type?._ === 'stickerTypeCustomEmoji') return { _: 'stickers', stickers: ['5001', '5003'].map(mockCe) };
+          return { _: 'stickers', stickers: [mockSticker(1), mockSticker(2)] };
         case 'getSavedAnimations': return { _: 'animations', animations: [mockGif(1), mockGif(2)] };
         case 'getInlineQueryResults': return { _: 'inlineQueryResults', inline_query_id: '555', button: null, next_offset: '', results: [1, 2, 3].map((i) => ({ _: 'inlineQueryResultAnimation', id: 'g' + i, animation: mockGif(10 + i), title: '' })) };
         case 'sendInlineQueryResultMessage': { const m = msg(req.chat_id, 500 + Math.floor(Math.random() * 1000), { _: 'messageAnimation', animation: mockGif(11), caption: ft('') }, { out: true }); if (req.topic_id) m.topic_id = req.topic_id; history[req.chat_id]?.push(m); onUpdate({ _: 'updateNewMessage', message: m }); return m; }

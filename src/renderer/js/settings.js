@@ -11,6 +11,10 @@ import { openStore, myGifts, myWear, takeOffWear, reloadGifts } from './gifts.js
 import { LANGS } from './translate.js';
 import { pageFolders } from './folders.js';
 import { walletPage, starsText } from './wallet.js';
+import { pagePlugins } from './plugins.js';
+import { pageOptimize } from './optimize.js';
+import { feat, glassOn } from './features.js';
+import { STYLES } from './livewall.js';
 import { THEMES, ACCENTS, BUBBLES, FONTS, look, setLook, setTheme, DEFAULT_LOOK, APP_ICONS, applyAppIcon } from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,13 +61,17 @@ const LIBRE_HINTS = {
 export function initSettings() {
   on('user', (u) => { if (u.id === state.me?.id && !$('view-settings').hidden && !stack.length) renderSettings(); });
   on('settings-open', (page) => {
-    const pages = { account: ['Мой аккаунт', pageAccount], gifts: ['Подарки и NFT', pageGifts], premium: ['Возможности Premium', pagePremium], translate: ['Перевод', pageTranslate], wallet: ['Кошелёк', walletPage], look: ['Интерфейс', pageLook], cloud: ['Libre Cloud', pageCloud], proxy: ['Прокси и Tor', pageProxy] };
+    const pages = { plugins: ['Плагины', pagePlugins], optimize: ['Оптимизация', pageOptimize], account: ['Мой аккаунт', pageAccount], gifts: ['Подарки и NFT', pageGifts], premium: ['Возможности Premium', pagePremium], translate: ['Перевод', pageTranslate], wallet: ['Кошелёк', walletPage], look: ['Интерфейс', pageLook], cloud: ['Libre Cloud', pageCloud], proxy: ['Сеть и прокси', pageProxy] };
     const pg = pages[page];
     if (!pg) return;
-    stack.length = 0;
+    if (page !== keepStack) stack.length = 0;
+    keepStack = '';
     open(pg[0], pg[1]);
   });
 }
+// перейти на страницу с возможностью вернуться «назад»
+let keepStack = '';
+export function openPage(page) { keepStack = page; emit('settings-open', page); }
 
 // ---------- каркас страниц ----------
 
@@ -93,6 +101,7 @@ async function draw() {
   outer.scrollTop = 0;
   // у каждой страницы свой контейнер: запоздавшая отрисовка прошлой страницы не попадёт в новую
   const box = h('div', { class: 'set-page' });
+  outer.classList.toggle('wide', top?.render === pagePlugins);
   outer.append(box);
   if (!top) { setHead('Настройки'); return renderMain(box); }
   setHead(top.title);
@@ -174,6 +183,7 @@ async function renderMain(box) {
     group(
       cell('sAccount', 'blue', 'Мой аккаунт', 'Имя, о себе, имя пользователя', null, () => open('Мой аккаунт', pageAccount)),
       cell('sPrivacy', 'purple', 'Настройки Libre', 'Плеер, приватность, темы', null, () => open('Libre', pageLibre)),
+      cell('sFeatures', 'deep', 'Плагины', 'Каталог функций и темы из файла', null, () => open('Плагины', pagePlugins)),
       cell('sMusic', 'red', 'Моя музыка', null, null, () => emit('view', 'music'))),
     group(
       cell('sChat', 'orange', 'Оформление', 'Тема, фон, размер текста', null, () => open('Оформление', pageAppearance)),
@@ -181,6 +191,7 @@ async function renderMain(box) {
       cell('sPrivacy', 'green', 'Конфиденциальность', 'Кто что видит, чёрный список', null, () => open('Конфиденциальность', pagePrivacy)),
       cell('sSounds', 'red', 'Уведомления и звуки', 'Звуки, вид и исключения', null, () => open('Уведомления и звуки', pageNotifications)),
       cell('sData', 'deep', 'Данные и память', 'Кэш, загрузка, оперативная память', null, () => open('Данные и память', pageStorage)),
+      cell('sPower', 'green', 'Оптимизация', 'Нагрузка, профили, предел памяти', null, () => open('Оптимизация', pageOptimize)),
       cell('sFolders', 'alt', 'Папки с чатами', 'Чаты по темам', null, () => open('Папки с чатами', pageFolders)),
       cell('sDevices', 'cyan', 'Устройства', 'Активные сеансы', null, () => open('Устройства', pageSessions)),
       cell('sLanguage', 'purple', 'Перевод', 'Переводчик и язык', null, () => open('Перевод', pageTranslate))),
@@ -191,8 +202,8 @@ async function renderMain(box) {
     group(
       cell('sHistory', 'gray', 'История: удалённые и изменённые', null, null, () => open('История', pageHistory)),
       cell('link', 'blue', 'Синхронизация: Telegram и Libre Cloud', null, null, () => open('Синхронизация', pageCloud)),
-      cell('download', 'green', 'Перенос с телефона', null, null, importFromPhone),
-      cell('sProxy', 'cyan', 'Прокси и Tor', null, null, () => open('Прокси и Tor', pageProxy))),
+      cell('download', 'green', 'Перенос с телефона', null, null, () => importFromPhone()),
+      cell('sProxy', 'cyan', 'Сеть и прокси', null, null, () => open('Сеть и прокси', pageProxy))),
     group(cell('logout', 'red', 'Выйти', null, null, logout)));
   const seq = drawSeq;
   const info = await window.libre.info();
@@ -477,7 +488,7 @@ function textSizeRow() {
 
 function wallLabel() {
   const w = globalWall();
-  return { default: 'стандартный', live: 'живой · ' + (PALETTE_NAMES[w.palette | 0] || ''), color: 'цвет', gradient: 'градиент', image: 'картинка', video: 'видео' }[w.type] || '';
+  return { default: 'стандартный', style: STYLES[w.style | 0], live: 'живой · ' + (PALETTE_NAMES[w.palette | 0] || ''), color: 'цвет', gradient: 'градиент', image: 'картинка', video: 'видео' }[w.type] || '';
 }
 
 // ---------- подарки, перевод, Premium ----------
@@ -543,10 +554,12 @@ function libreLinks(id) {
     music: [['Моя музыка', 'Плейлисты и любимые треки', () => emit('view', 'music')]],
     other: [
       ['Перевод без Premium', 'Перевод чатов через Google или Яндекс', go('Перевод', pageTranslate)],
-      ['Прокси и Tor', 'Подключение через прокси, VPN или Tor', go('Прокси и Tor', pageProxy)]],
+      ['Плагины', 'Каталог функций и темы из файла', go('Плагины', pagePlugins)],
+      ['Оптимизация', 'Нагрузка, профили производительности, предел памяти', go('Оптимизация', pageOptimize)],
+      ['Сеть и прокси', 'WebSocket, MTProto, VPN, Tor и ускорение загрузки', go('Сеть и прокси', pageProxy)]],
     device: [
       ['История', 'Удалённые и изменённые сообщения', go('История', pageHistory)],
-      ['Перенос с телефона', 'Настройки и плейлисты из Libre для Android', importFromPhone]],
+      ['Перенос с телефона', 'Настройки и плейлисты из Libre для Android', () => importFromPhone()]],
   }[id] || [];
 }
 
@@ -554,7 +567,12 @@ const linkRow = ([label, sub, fn]) => h('button', { class: 'set-row menu-row', o
   h('span', { class: 'cell-text' }, h('span', { class: 'menu-label' }, label), sub ? h('span', { class: 'cell-sub' }, sub) : null), h('span', { class: 'menu-chev' }, icon('arrow', 20)));
 
 function libreToggle([k, label, sub], section) {
-  return toggleRow(label, section ? section + ' · ' + sub : sub, state.settings[k], async (v, cb) => {
+  return toggleRow(label, section ? section + ' · ' + sub : sub, state.settings[k], (v, cb) => switchLibre(k, v, cb));
+}
+
+// включить или выключить функцию Libre со всеми её зависимостями (PIN, «онлайн», статус музыки)
+export async function switchLibre(k, v, cb = {}) {
+  {
     if (k === 'archiveLock' && v && !(await window.libre.pin.has())) {
       if (!(await setPin())) { cb.checked = false; return; }
     }
@@ -568,7 +586,7 @@ function libreToggle([k, label, sub], section) {
     if (k === 'archiveLock') lockArchive();
     if (k === 'musicStatus' && !v) import('./player.js').then(({ player }) => player.restoreStatus());
     syncToggles();
-  });
+  }
 }
 
 // зависимые переключатели («онлайн», «Невидимка») обновляются на месте, чтобы анимация не обрывалась
@@ -700,9 +718,11 @@ function pageLook(box) {
   const preview2 = h('div', { class: 'theme-preview' },
     h('div', { class: 'tp-msg in' }, 'Привет! Как тебе новый интерфейс?'),
     h('div', { class: 'tp-msg out' }, 'Как в Telegram, только с Libre ✨'));
-  appendAll(box, preview2,
+  const auto = (k, label, sub) => toggleRow(label, sub, feat(k), (v) => setSetting(k, v));
+  appendAll(box, glassCard(() => { clear(box); pageLook(box); }), preview2,
     title('Тема'),
     group(selectRow('Цветовая тема', state.settings.theme || 'night', THEMES, async (v) => { await setTheme(v); })),
+    glassOn() ? hint('Пока включено «Стекло», окно всегда тёмное. Выбранная тема вернётся, когда вы его выключите.') : null,
     title('Цвет акцента'),
     group(h('div', { class: 'set-row col' }, swatches(ACCENTS, L.accent, (v) => redraw({ accent: v })))),
     title('Цвет моих сообщений'),
@@ -715,6 +735,15 @@ function pageLook(box) {
     group(slider('Ширина списка', 'listWidth', 260, 520, ' px'),
       selectRow('Плотность', L.density, [['normal', 'Обычная'], ['compact', 'Компактная']], (v) => redraw({ density: v })),
       selectRow('Аватарки', L.avatars, [['round', 'Круглые'], ['square', 'Скруглённые квадраты']], (v) => redraw({ avatars: v }))),
+    title('Как в «Стекле»'),
+    group(auto('sideRail', 'Боковая полоса', 'Значки разделов слева от списка чатов вместо нижней панели'),
+      auto('rowBanners', 'Баннеры в списке чатов', 'Цвет профиля Telegram и баннер Libre на строке чата'),
+      auto('island', 'Музыкальный остров', 'Трек и строка песни в шапке чата'),
+      auto('chatLyrics', 'Текст песни на фоне', 'Слова позади сообщений, в такт музыке'),
+      auto('ambient', 'Подсветка Ambient', 'Окно подсвечено цветом обложки трека'),
+      settingToggle('quickTabs', 'Быстрые вкладки', 'Нужные чаты под перепиской. Чат можно перетащить из списка'),
+      settingToggle('boldText', 'Жирный текст', 'Сообщения жирным шрифтом'),
+      settingToggle('timeSeconds', 'Время с секундами', 'Точное время под каждым сообщением')),
     title('Иконка приложения'),
     group(h('div', { class: 'set-row col' }, h('div', { class: 'icon-picks' }, APP_ICONS.map(([id, name, filter]) => h('button', { class: 'icon-pick' + ((state.settings.appIcon || 'classic') === id ? ' on' : ''), title: name, onclick: async () => {
       await setSetting('appIcon', id);
@@ -732,6 +761,15 @@ function pageLook(box) {
       menuRow('image', 'Фон чатов', wallLabel(), () => openWallpaperPicker(0))),
     group(h('button', { class: 'set-row menu-row danger', onclick: () => redraw({ ...DEFAULT_LOOK }) }, h('span', { class: 'menu-ic' }, icon('history', 22)), h('span', { class: 'menu-label' }, 'Сбросить интерфейс'))),
     hint('Всё это сохраняется в Libre и, если подключён Libre Cloud, в облаке — на другом компьютере настройки вернутся.'));
+}
+
+// «Стекло» одной кнопкой: обои на всё окно и прозрачные панели. Выключили — вернулся обычный вид
+function glassCard(redraw) {
+  const cb = h('input', { type: 'checkbox', checked: glassOn(), 'data-k': 'glass' });
+  cb.addEventListener('change', async () => { await setSetting('glass', cb.checked); redraw(); });
+  return h('div', { class: 'glass-card' },
+    h('label', { class: 'gc-main' }, h('span', { class: 'cell-text' }, h('b', {}, 'Стекло'), h('span', {}, 'Живые обои под всем окном, прозрачные панели, остров с музыкой')), h('span', { class: 'switch' }, cb, h('span'))),
+    glassOn() ? h('button', { class: 'btn small', onclick: () => openWallpaperPicker(0) }, 'Обои: ' + (globalWall().type === 'default' ? STYLES[0] : wallLabel())) : null);
 }
 
 const when = (t) => new Date(t * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -776,6 +814,47 @@ export function openProxyWindow() {
 
 const SYS_PROXY = 'Системный прокси Windows'; // метка из main/sysproxy.js
 
+// WebSocket, авто-MTProto и ускорение. В окне входа ускорение не нужно — там только связь
+function netBoostRows(redraw) {
+  const st = h('div', { class: 'muted small' }, '…');
+  const show = async () => {
+    const s = await window.libre.net.status().catch(() => null);
+    if (!s) return;
+    st.textContent = [s.ws ? `WebSocket: соединений ${s.ws.active}, принято ${size(s.ws.down) || '0 Б'}, отправлено ${size(s.ws.up) || '0 Б'}` + (s.ws.lastError ? ` · последняя ошибка: ${s.ws.lastError}` : '') : 'WebSocket выключен', s.note].filter(Boolean).join('\n');
+  };
+  show();
+  const t = setInterval(() => { if (!st.isConnected) clearInterval(t); else show(); }, 1500);
+  const names = ['Выкл.', 'Быстро', 'Максимум'];
+  const val = h('b', {}, names[state.settings.fastDownload | 0]);
+  const range = h('input', { type: 'range', min: 0, max: 2, step: 1, value: state.settings.fastDownload | 0, 'aria-label': 'Ускорение загрузки' });
+  range.addEventListener('input', () => { val.textContent = names[range.value]; });
+  range.addEventListener('change', () => setSetting('fastDownload', Number(range.value)));
+  return [
+    title('Связь без VPN'),
+    group(
+      toggleRow('WebSocket-прокси', 'Соединение идёт прямо на серверы Telegram тем же путём, что у Telegram Web. Посредников нет.', state.settings.wsProxy, async (v, cb) => {
+        cb.disabled = true;
+        try {
+          await setSetting('wsProxy', v);
+          if (v) { const s = await window.libre.net.force('ws'); toast(`Подключено по WebSocket · ${Math.round(s * 1000)} мс`); redraw(); }
+          else setTimeout(redraw, 700);
+        } catch (e) { cb.checked = false; await setSetting('wsProxy', false); toast(e.message, 'bad'); } finally { cb.disabled = false; }
+      }),
+      toggleRow('Авто-MTProto', 'Если связи нет больше 20 секунд, Libre найдёт рабочий публичный прокси. Его владелец увидит ваш IP-адрес, но не сообщения.', state.settings.autoMtproto, (v) => setSetting('autoMtproto', v)),
+      h('div', { class: 'set-row' }, h('div', { class: 'net-status' }, st), h('button', { class: 'btn small', onclick: async (e) => {
+        const b = e.currentTarget;
+        if (!state.settings.autoMtproto) { toast('Сначала включите «Авто-MTProto»', 'bad'); return; }
+        b.disabled = true;
+        const ok = await window.libre.net.force('mt').catch((er) => { toast(er.message, 'bad'); return false; });
+        b.disabled = false;
+        if (ok) redraw();
+      } }, 'Найти прокси'))),
+    state.me ? title('Ускорение') : null,
+    state.me ? group(
+      h('div', { class: 'set-row' }, h('div', {}, h('div', {}, 'Загрузка'), h('div', { class: 'muted small' }, 'Фото и видео открытого чата загружаются заранее: «Быстро» — до 10 МБ, «Максимум» — до 50 МБ каждое. Расходует больше трафика.')), h('div', { class: 'range-row' }, range, val)),
+      settingToggle('fastUpload', 'Быстрая отправка', 'Файл начинает уходить в Telegram, как только вы его прикрепили. Отмените отправку — загрузка остановится.')) : null];
+}
+
 async function pageProxy(box) {
   const all = await td({ _: 'getProxies' }).then((r) => r.proxies || []).catch(() => []);
   const list = all.filter((p) => p.comment !== SYS_PROXY);
@@ -785,6 +864,7 @@ async function pageProxy(box) {
   const redraw = async () => { clear(box); await pageProxy(box); emit('proxy-changed'); };
   const status = h('div', { class: 'muted small' }, torOn ? `Подключено через Tor (порт ${on.proxy.port})` : 'Выключено');
   appendAll(box,
+    ...netBoostRows(redraw),
     title('VPN и системный прокси'),
     group(toggleRow('Использовать прокси Windows', sys ? `Сейчас Telegram работает через ${sys.proxy.server}:${sys.proxy.port}` : 'Нужно, если VPN работает в режиме «Прокси». Libre сам найдёт его и включит.', state.settings.sysProxy !== false, async (v) => {
       await setSetting('sysProxy', v);
@@ -943,33 +1023,50 @@ async function setPin() {
   }
 }
 
-async function importFromPhone() {
+export async function importFromPhone({ musicOnly = false } = {}) {
   try {
     const info = await window.libre.phone.info();
     if (!info) {
-      await modal({ title: 'Копии пока нет', text: 'Откройте Libre на телефоне: Настройки Libre → Облачная копия → Сохранить. Потом нажмите «Перенос с телефона» ещё раз.', ok: 'Понятно', cancel: null });
+      await modal({ title: 'Копии пока нет', text: 'Откройте Libre на телефоне: Настройки Libre → Облачная копия → Сделать копию сейчас. Потом нажмите «Перенос с телефона» ещё раз.', ok: 'Понятно', cancel: null });
       return;
     }
-    const r = await modal({
+    musicOnly ||= !!info.openOnly;
+    const files = { name: 'files', label: 'Скачать песни на этот компьютер, чтобы слушать без интернета', type: 'checkbox', value: false };
+    const r = musicOnly ? await modal({
+      title: 'Перенести музыку с телефона?',
+      text: info.openOnly ? `Облачной копии пока нет, но на сервере Libre есть ваш открытый плейлист «${info.name}» (${info.count}). Чтобы перенести все плейлисты, на телефоне нажмите: Настройки Libre → Облачная копия → Сделать копию сейчас.`
+        : `Копия от ${new Date(info.date * 1000).toLocaleString('ru-RU')}. Перенесутся все плейлисты и эквалайзер. Плейлисты, созданные на ПК, останутся.`,
+      fields: [files],
+      ok: 'Перенести',
+    }) : await modal({
       title: 'Перенести с телефона?',
       text: `Копия от ${new Date(info.date * 1000).toLocaleString('ru-RU')}. Совпадающие настройки на ПК заменятся, свои плейлисты ПК останутся.`,
       fields: [
         { name: 'settings', label: 'Приватность, архив и PIN архива', type: 'checkbox', value: true },
         { name: 'music', label: 'Плейлисты и эквалайзер', type: 'checkbox', value: true },
+        files,
         { name: 'gifts', label: 'Подарки и NFT (заменят витрину на ПК)', type: 'checkbox', value: true },
       ],
       ok: 'Перенести',
     });
     if (!r) return;
+    if (musicOnly) Object.assign(r, { settings: false, music: true, gifts: false });
     toast('Переносим…');
-    const d = await window.libre.phone.import({ settings: r.settings, music: r.music, gifts: r.gifts });
+    let last = Date.now();
+    const off = window.libre.phone.onProgress(({ n, total }) => { if (n && n < total && Date.now() - last > 2500) { last = Date.now(); toast(`Ищем песни: ${n} из ${total}`); } });
+    const d = await window.libre.phone.import({ settings: r.settings, music: r.music, gifts: r.gifts, files: r.files }).finally(off);
+    if (r.music && r.files && d.tracks) {
+      const end = window.libre.phone.onProgress((x) => { if (x.saved === undefined) return; end(); toast(`Музыка скачана: ${x.saved} из ${x.of}`); });
+    }
     await loadSettings();
     const parts = [];
     if (r.settings) parts.push(`настроек: ${d.settings}` + (d.pin ? ', PIN архива' : ''));
     if (r.music) parts.push(`плейлистов: ${d.playlists} (${d.tracks} треков)` + (d.eq ? ', эквалайзер' : ''));
     if (d.colors) parts.push(`цветных меток чатов: ${d.colors}`);
     if (r.gifts) parts.push(`подарков: ${d.gifts}`);
-    if (d.lost) parts.push(`не найдено треков: ${d.lost} — чаты с ними недоступны`);
+    if (d.found) parts.push(`найдено в других чатах: ${d.found}`);
+    if (d.lost) parts.push(`не найдено: ${d.lost} (сообщения удалены или чат закрыт)\n` + d.missing.slice(0, 8).map((x) => '· ' + x).join('\n') + (d.lost > 8 ? '\n· …' : ''));
+    emit('playlists-changed');
     await modal({ title: 'Готово', text: parts.join('\n') || 'Нечего переносить', ok: 'Хорошо', cancel: null });
     if (r.music) import('./player.js').then(({ player }) => player.init());
     if (r.gifts) reloadGifts();

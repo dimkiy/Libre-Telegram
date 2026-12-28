@@ -17,7 +17,8 @@ function on(channel, fn) {
   return () => ipcRenderer.removeListener(channel, h);
 }
 
-contextBridge.exposeInMainWorld('libre', {
+// в чужую страницу мост не попадает
+if (location.protocol === 'file:' && /\/renderer\/index\.html$/.test(location.pathname)) contextBridge.exposeInMainWorld('libre', {
   td: (req) => call('td:invoke', req),
   start: () => call('td:start'),
   restart: () => call('td:restart'),
@@ -67,6 +68,7 @@ contextBridge.exposeInMainWorld('libre', {
   phone: {
     info: () => call('phone:info'),
     import: (what) => call('phone:import', what),
+    onProgress: (cb) => { const f = (_e, d) => cb(d); ipcRenderer.on('libre:phone', f); return () => ipcRenderer.removeListener('libre:phone', f); },
   },
   pickFiles: (o) => call('file:pick', o),
   tempFile: (bytes, ext) => call('file:temp', bytes, ext),
@@ -86,5 +88,12 @@ contextBridge.exposeInMainWorld('libre', {
   clearWebCache: () => webFrame.clearCache(),
   memory: () => call('app:memory'),
   relaunch: () => call('app:relaunch'),
+  perf: { stats: () => call('perf:stats'), clean: () => call('perf:clean') },
+  net: { status: () => call('net:status'), force: (kind) => call('net:force', kind) },
+  theme: { load: () => call('theme:load'), save: (name, text) => call('theme:save', name, text) },
+  openPaneWindow: (id) => call('pane:window', id),
+  relay: (type, detail) => call('relay', type, detail),
+  onRelay: (fn) => on('libre:relay', fn),
+  onStored: (fn) => on('libre:stored', fn),
   onError: (fn) => on('libre:error', fn),
 });

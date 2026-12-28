@@ -1523,3 +1523,54 @@ a.mention:hover { text-decoration: underline; }
 .auth-net.bad span { color: var(--danger, #ec6a6a); }
 .auth-wait:not(:empty) { margin-top: 8px; text-align: center; }
 .proxy-window .modal { width: min(560px, 94vw); max-height: 86vh; overflow-y: auto; }
+
+/* ---------- сообщения без рамок: стикеры, гифки, фото, видео, кружки и большие эмодзи ----------
+   Цвет «моих сообщений» задаётся правилом .msg.out .bubble — оно сильнее .bubble.bare, поэтому здесь селекторы длиннее. */
+.msg .msg-col .bubble.bare, .msg .msg-col .bubble.media-only { background: transparent; box-shadow: none; padding: 0; border-left: 0; }
+.msg .msg-col .bubble.media-only { border-radius: 0; }
+.msg .bubble.bare > .meta, .msg .bubble.media-only > .meta { background: rgba(0, 0, 0, .5); color: #fff; }
+.msg .bubble.bare > .meta .ticks, .msg .bubble.media-only > .meta .ticks { color: #fff; }
+.msg.in .bubble.bare > .meta { margin-left: 0; }
+.bubble.media-only .media, .bubble.media-only .album { border-radius: var(--radius, 17px); }
+.bubble.media-only .album > .media { border-radius: 0; }
+.bubble.media-only .media.round { border-radius: 50%; }
+.bubble.bare .reply, .bubble.bare .fwd, .msg.out .bubble.bare .reply, .msg.out .bubble.bare .fwd { background: rgba(0, 0, 0, .5); color: #fff; border-radius: 10px; padding: 4px 9px; width: fit-content; max-width: 100%; margin: 0 0 4px; border-left-color: #fff; }
+.msg.out .bubble.bare .reply { margin-left: auto; }
+.msg .bubble.bare .reply b, .msg .bubble.bare .fwd b { color: #fff; }
+.bubble.media-only > .sender { position: absolute; left: 8px; top: 8px; z-index: 2; margin: 0; max-width: calc(100% - 16px); padding: 2px 9px; border-radius: 11px; background: rgba(0, 0, 0, .5); color: #fff !important; font-size: 13px; pointer-events: none; }
+.msg:not(.cont) .bubble.media-only > .sender ~ div .gif-badge, .msg:not(.cont) .bubble.media-only > .sender ~ div .media-dur { top: auto; bottom: 8px; }
+.bubble.bare .reaction, .bubble.media-only .reaction, .msg.out .bubble.bare .reaction, .msg.out .bubble.media-only .reaction { background: rgba(0, 0, 0, .5); color: #fff; }
+.msg .bubble.bare .reaction.on, .msg .bubble.media-only .reaction.on { background: #fff; color: #1b1b20; }
+.msg.out .bubble.bare .reactions, .msg.out .bubble.media-only .reactions { justify-content: flex-end; }
+/* фото с подписью заполняет пузырь до краёв, углы обрезает сам пузырь */
+.bubble.with-media { overflow: hidden; }
+.bubble.with-media > div:not(.album) > .media:first-child { margin: 0 -10px 6px; max-width: calc(100% + 20px); border-radius: 0; }
+.bubble.with-media > .album { margin: 0 -10px 6px; width: min(420px, calc(100% + 20px)); min-width: min(420px, 60vw); border-radius: 0; }
+.bubble.with-media > div:first-child:not(.album) > .media:first-child, .msg.cont .bubble.with-media > .sender:first-child + div:not(.album) > .media:first-child { margin-top: -6px; }
+.bubble.with-media > .album:first-child, .msg.cont .bubble.with-media > .sender:first-child + .album { margin-top: -6px; }
+/* время в строке реакций */
+.reactions > .meta { float: none; top: 0; margin: 0 0 -2px auto; padding-left: 6px; align-self: flex-end; }
+/* комментарии */
+.cm .cm-bubble.bare { background: transparent; padding: 0; box-shadow: none; }
+.cm .cm-bubble.bare .cm-meta { width: fit-content; margin: 4px 0 0 auto; padding: 1px 8px; border-radius: 10px; background: rgba(0, 0, 0, .5); color: #fff; }
+
+/* ---------- панель эмодзи: весь набор Telegram ---------- */
+.emoji-found .empty { padding: 30px 12px; text-align: center; }
+.emoji-btn.toned { position: relative; }
+.emoji-btn.toned::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--g-text2); opacity: .7; }
+.emoji-tones { position: absolute; z-index: 40; display: grid; grid-template-columns: repeat(6, 40px); padding: 6px; border-radius: 16px; background: var(--cardsolid, #26262c); box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+.emoji-tones.many { grid-template-columns: repeat(7, 40px); }
+body.glass .emoji-tones { background: #2a2a31; }
+.emoji-tones .emoji-btn.on { background: var(--card2); }
+.mp-tline { display: flex; align-items: center; gap: 8px; }
+.mp-tline span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-add { flex: none; border: 0; border-radius: 12px; padding: 4px 11px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; background: var(--libre); color: var(--on-libre); }
+.mp-add.got { background: var(--card2); color: var(--gray-text); }
+.mp-more { padding: 14px 8px; text-align: center; font-size: 13px; color: var(--gray-text); }
+.mp-abbr { font-size: 13px; font-weight: 600; }
+/* сквозь панель не просвечивает переписка */
+.emoji-panel, .emoji-title, .emoji-tones { background: linear-gradient(var(--glass-solid), var(--glass-solid)), var(--window); backdrop-filter: none; }
+/* значок реакции по центру кнопки, на одной линии со счётчиком */
+.reaction > span { line-height: 1; }
+.reaction .r-emoji { display: inline-grid; place-items: center; flex: none; }
+.reaction .r-emoji .emo { display: block; width: 100%; height: 100%; margin: 0; vertical-align: 0; line-height: 1; }

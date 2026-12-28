@@ -187,10 +187,11 @@ body.has-player #view-chats #chat { padding-bottom: 74px; }
 
 /* Нагрузка: размытие фона пересчитывается на каждый кадр прокрутки и снега — под почти непрозрачными панелями его не видно */
 .day span, .service span, .start-mark, .kb-btn, .play-circle, .glass-bar, .toast, .gs-card, .paid-media, .paid-media *, .emoji-panel, .glass { backdrop-filter: none !important; }
-.toast, .emoji-panel { background: color-mix(in srgb, var(--glass-solid) 100%, var(--window)); }
+.toast { background: color-mix(in srgb, var(--glass-solid) 100%, var(--window)); }
 .toast.bad { background: var(--danger); }
 .tgs canvas { display: block; width: 100%; height: 100%; }
-body.idle *, body.idle *::before, body.idle *::after { animation-play-state: paused !important; }
+/* только бесконечные: одноразовое появление (фото, меню) на паузе застыло бы невидимым */
+body.idle #player-bar.loading [data-act="play"]::after, body.idle .cover-gifts .cg, body.idle .gc-glow, body.idle .island.playing .isl-eq i, body.idle .media.loading::after, body.idle .search-field.searching .sf-ic, body.idle .spin, body.idle .track.playing .cover-img::after, body.idle .viewer-loading, body.idle .wp-live { animation-play-state: paused !important; }
 
 /* ---------- загрузка ---------- */
 .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: var(--libre); animation: spin .8s linear infinite; }

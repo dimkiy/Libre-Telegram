@@ -16,6 +16,9 @@ import { parseMarkup, toMarkup, attachFormatting } from './format.js';
 import { cardIdOf, giftCardFor, stripCard, findGift, loadCatalog } from './gifts.js';
 import { openWallpaperPicker, hasOwnWall } from './wallpaper.js';
 import { translate } from './translate.js';
+import { startUploads } from './preload.js';
+import { PANE, PANE_WIN } from './features.js';
+import { hasFocus } from './active.js';
 
 let chat = null;
 let msgs = new Map();       // id -> message
@@ -32,7 +35,7 @@ let unreadMark = 0;         // id, перед которым стоит «Неп
 let replyTo = null;
 let editing = null;
 let lastTyping = 0;
-let focused = document.hasFocus();
+let focused = hasFocus();
 let topic = null;           // открытая ветка форума: { id, name, color, unread, lastRead }
 let forumList = false;      // в форуме показан список веток
 let readTimer = 0;
@@ -122,6 +125,7 @@ export function initChat() {
   on('settings', ({ k }) => {
     if (chat && k === 'invisibleRead') renderHeader();
     if (k === 'textSize') applyTextSize();
+    if (k === 'timeSeconds' && chat && !forumList) renderAll(true);
     if (k === 'inputCalc') updateCalc();
   });
   on('jump-to-message', async ({ chat_id, id }) => {
@@ -152,7 +156,7 @@ export function initChat() {
   });
   window.libre.onFocus((f) => { focused = f; if (f) readVisible(); });
   window.addEventListener('focus', () => { focused = true; readVisible(); });
-  window.addEventListener('blur', () => { focused = false; saveDraft(); });
+  window.addEventListener('blur', () => { focused = hasFocus(); saveDraft(); });
   window.addEventListener('beforeunload', () => saveDraft());
 
   const list = $('messages');
@@ -421,6 +425,11 @@ function canSend() {
 }
 
 function renderHeader() {
+  drawHeader();
+  emit('head-drawn');
+}
+
+function drawHeader() {
   const head = $('chat-head');
   const uid = privateUserId(chat);
   const user = uid ? state.users.get(uid) : null;
@@ -471,7 +480,8 @@ function renderHeader() {
     } }, icon('eye', 16), 'Невидимка') : null,
     state.settings.invisibleRead && unread ? h('button', { class: 'btn small', title: 'Отметить прочитанным — собеседник увидит галочки', onclick: () => readVisible(true) }, 'Прочитать') : null,
     h('button', { class: 'icon-btn', title: 'Поиск по чату (Ctrl+F)', onclick: searchInChat }, icon('search')),
-    h('button', { class: 'icon-btn', title: 'Ещё', onclick: headerMenu }, icon('more'))].filter(Boolean));
+    h('button', { class: 'icon-btn', title: 'Ещё', onclick: headerMenu }, icon('more')),
+    PANE && !PANE_WIN ? h('button', { class: 'icon-btn pane-close', title: 'Закрыть второй чат', onclick: closeCurrentChat }, icon('close')) : null].filter(Boolean));
 }
 
 function headerMenu(e) {
@@ -482,6 +492,8 @@ function headerMenu(e) {
     { label: 'Выбрать сообщения', icon: 'select', action: () => { document.body.classList.add('selecting'); renderSelectBar(); } },
     { label: autoTranslate.has(chat.id) ? 'Не переводить чат' : 'Перевести чат', icon: 'translate', action: () => toggleChatTranslate() },
     { label: hasOwnWall(chat.id) ? 'Фон этого чата (свой)' : 'Фон этого чата', icon: 'image', action: () => openWallpaperPicker(chat.id) },
+    PANE ? null : { label: 'Открыть рядом', icon: 'copy', action: () => emit('open-split', chat.id) },
+    PANE_WIN ? null : { label: 'В отдельном окне', icon: 'devices', action: () => window.libre.openPaneWindow(chat.id).catch((er) => toast(er.message, 'bad')) },
     { label: 'Очистить историю', icon: 'delete', danger: true, action: () => emit('chat-clear', chat.id) },
   ]);
 }
@@ -589,6 +601,7 @@ async function loadOlder(first = false) {
     if (first) list.scrollTop = list.scrollHeight;
     else list.scrollTop = list.scrollHeight - beforeH + beforeTop;
     if (first) readVisible();
+    emit('history-ready', { id: chat.id, list: sortedIds().map((id) => msgs.get(id)) });
   } catch (e) {
     if (view === viewSeq) toast(e.message, 'bad');
   } finally {
@@ -877,8 +890,8 @@ function renderMessage(m, album = null) {
   const group = chat.type._ !== 'chatTypePrivate' && !isChannel(chat) && !out;
   const sid = senderId(m.sender_id);
   const bubbleless = !album && (c._ === 'messageSticker' || c._ === 'messageVideoNote' || c._ === 'messageAnimatedEmoji' || c._ === 'messageDice' || (c._ === 'messageText' && bigEmoji(c.text) && !m.reply_to && !m.forward_info));
-  const mediaOnly = (album ? !albumCaption(album) : ['messagePhoto', 'messageVideo', 'messageAnimation'].includes(c._) && !c.caption?.text) && !m.reply_to && !m.forward_info && !group;
-  const body = h('div', { class: 'bubble' + (bubbleless ? ' bare' : '') + (mediaOnly ? ' media-only' : '') + (album ? ' album-bubble' : '') + (m.libre_deleted ? ' deleted' : '') });
+  const mediaOnly = (album ? !albumCaption(album) : ['messagePhoto', 'messageVideo', 'messageAnimation'].includes(c._) && !c.caption?.text) && !m.reply_to && !m.forward_info;
+  const body = h('div', { class: 'bubble' + (bubbleless ? ' bare' : '') + (mediaOnly ? ' media-only' : (album || ['messagePhoto', 'messageVideo', 'messageAnimation'].includes(c._)) ? ' with-media' : '') + (album ? ' album-bubble' : '') + (m.libre_deleted ? ' deleted' : '') });
 
   if (group && !bubbleless) body.append(h('div', { class: 'sender', style: { color: colorFor(sid) } }, senderName(m.sender_id), m.sender_id._ === 'messageSenderUser' ? badges(state.users.get(sid), null) : null));
   if (m.forward_info) body.append(h('div', { class: 'fwd' + (forwardTarget(m.forward_info) ? ' link' : ''), title: forwardTarget(m.forward_info) ? 'Открыть' : null, onclick: (e) => { if (forwardTarget(m.forward_info)) { e.stopPropagation(); openForwardOrigin(m.forward_info); } } }, icon('forward', 14), ' Переслано от ', h('b', {}, forwardName(m.forward_info))));
@@ -894,13 +907,15 @@ function renderMessage(m, album = null) {
     m.edit_date ? h('a', { href: '#', class: 'edited', title: 'История правок', onclick: (e) => { e.preventDefault(); e.stopPropagation(); showHistory(m); } }, 'изм.') : null,
     m.is_pinned ? h('span', { class: 'meta-pin', title: 'Закреплено' }, icon('pin', 12)) : null,
     m.interaction_info?.view_count ? h('span', { class: 'views' }, icon('eye', 13), compact(m.interaction_info.view_count)) : null,
-    time(m.date),
+    time(m.date) + (state.settings.timeSeconds ? ':' + String(new Date(m.date * 1000).getSeconds()).padStart(2, '0') : ''),
     out ? h('span', { class: 'ticks' }, m.sending_state ? (m.sending_state._ === 'messageSendingStateFailed' ? '⚠' : icon('history', 14)) : icon(m.id <= chat.last_read_outbox_message_id ? 'checks' : 'check', 16)) : null);
-  body.append(meta);
+  // время стоит в одной строке с реакциями, как в Telegram; у стикеров и фото оно остаётся на картинке
   const reactions = m.interaction_info?.reactions?.reactions;
-  if (reactions?.length) body.append(reactionsRow(m, reactions));
+  const rr = reactions?.length ? reactionsRow(m, reactions) : null;
+  if (rr && !bubbleless && !mediaOnly) { rr.append(meta); body.append(rr); }
+  else { body.append(meta); if (rr) body.append(rr); }
   const tr = translations.get(trKey(m));
-  if (tr) body.insertBefore(translationBlock(m, tr), meta);
+  if (tr) body.insertBefore(translationBlock(m, tr), meta.parentNode === body ? meta : rr);
   else if (autoTranslate.has(chat.id) && !m.is_outgoing) queueTranslate(m);
   // комментарии к постам канала
   const withThread = isChannel(chat) ? (album || [m]).find((x) => x.interaction_info?.reply_info)
@@ -1950,8 +1965,11 @@ const GIF = /\.gif$/i;
 const AUD = /\.(mp3|m4a|flac|ogg|opus|wav|aac)$/i;
 const VID = /\.(mp4|mov|webm|mkv)$/i;
 
+const fileType = (p, asFile = false) => (IMG.test(p) && !asFile ? 'fileTypePhoto' : GIF.test(p) ? 'fileTypeAnimation' : AUD.test(p) ? 'fileTypeAudio' : VID.test(p) ? 'fileTypeVideo' : 'fileTypeDocument');
+
 async function sendFiles(paths) {
   if (!chat) return;
+  const up = startUploads(paths, fileType, (p) => (IMG.test(p) && state.settings.stripExif ? stripExif(p) : p));
   const media = paths.filter((p) => IMG.test(p) || VID.test(p));
   const ok = await modal({
     title: `Отправить ${paths.length} ${plural(paths.length, 'файл', 'файла', 'файлов')}?`,
@@ -1963,7 +1981,7 @@ async function sendFiles(paths) {
     ].filter(Boolean),
     ok: 'Отправить',
   });
-  if (!ok) return;
+  if (!ok) { up.cancel(); return; }
   $('composer-input').value = '';
   $('composer-input').__fmtPreview?.();
   autosize($('composer-input'));
@@ -1974,8 +1992,10 @@ async function sendFiles(paths) {
   const cap = capText ? parseMarkup(capText) : null;
   const build = async (p, withCap) => {
     const c2 = withCap ? cap : null;
+    const ready = await up.get(p, fileType(p, ok.asFile));
+    const local = (path) => ready || { _: 'inputFileLocal', path };
     if (IMG.test(p) && !ok.asFile) {
-      const file = state.settings.stripExif ? await stripExif(p) : p;
+      const file = !ready && state.settings.stripExif ? await stripExif(p) : p;
       return { _: 'inputMessagePhoto', photo: { _: 'inputPhoto', photo: local(file) }, caption: c2 };
     }
     if (GIF.test(p)) return { _: 'inputMessageAnimation', animation: { _: 'inputAnimation', animation: local(p) }, caption: c2 };

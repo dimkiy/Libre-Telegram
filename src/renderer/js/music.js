@@ -4,6 +4,7 @@ import { h, clear, loader, duration, toast, modal, contextMenu, minithumb, fileU
 import { td, state, on, emit, download } from './state.js';
 import { player, trackFromMessage, EQ_FREQS, EQ_PRESETS } from './player.js';
 import { icon, setIcon } from './icons.js';
+import { loadLyrics, lyricsNow, lineAt } from './lyrics.js';
 import { together, startHosting, stopHosting, stopFollowing } from './together.js';
 import { avatar } from './chats.js';
 
@@ -13,8 +14,6 @@ let chatFilter = 0;
 let libraryNext = '';
 let libraryTracks = [];
 let searchQuery = '';
-let lyrics = null; // { lines: [{t, text}], plain }
-let lyricsFor = null;
 
 const AUDIO = { _: 'searchMessagesFilterAudio' };
 
@@ -31,8 +30,10 @@ export function initMusic() {
     showTab('library');
   });
   initBar();
+  on('playlists-changed', () => { if (tab === 'playlists') renderTab(); });
+  on('music-tab', (t) => { emit('view', 'music'); showTab(t); });
   player.addEventListener('track', () => {
-    lyrics = null;
+    lastLine = -1;
     if (tab === 'lyrics' || tab === 'queue') renderTab();
     renderLibraryMarks();
   });
@@ -255,14 +256,15 @@ async function renderPlaylists(box) {
       list.push({ id: 'p' + Date.now().toString(36), name: r.name.trim(), tracks: [] });
       await savePlaylists(list);
       renderTab();
-    } }, '＋ Создать')));
+    } }, '＋ Создать'),
+    h('button', { class: 'btn small ghost', onclick: () => import('./settings.js').then((s) => s.importFromPhone({ musicOnly: true })) }, 'С телефона')));
   const recent = (await window.libre.get('music.recent')) || [];
   const grid = h('div', { class: 'pl-grid' },
     recent.length ? h('div', { class: 'pl-card', onclick: () => { openPl = '__recent'; renderTab(); } }, h('div', { class: 'pl-art recent' }, '↺'), h('b', {}, 'Недавние'), h('div', { class: 'muted' }, recent.length + ' треков')) : null,
     list.map((pl) => h('div', { class: 'pl-card', onclick: () => { openPl = pl.id; renderTab(); } },
       h('div', { class: 'pl-art' }, pl.name.slice(0, 1).toUpperCase()), h('b', {}, pl.name), h('div', { class: 'muted' }, pl.tracks.length + ' треков'))));
   box.append(grid);
-  if (!list.length && !recent.length) box.append(h('div', { class: 'empty' }, 'Плейлистов пока нет. Нажмите «⋯» у трека → «Добавить в плейлист».'));
+  if (!list.length && !recent.length) box.append(h('div', { class: 'empty' }, 'Плейлистов пока нет. Нажмите «С телефона», чтобы перенести их из Libre на Android, или «⋯» у трека → «Добавить в плейлист».'));
 }
 
 function renderPlaylist(box, pl, readonly = false) {
@@ -393,16 +395,6 @@ function vizLoop(canvas) {
 
 // ---------- тексты песен ----------
 
-function parseLrc(text) {
-  const out = [];
-  for (const line of (text || '').split(/\r?\n/)) {
-    const times = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
-    const words = line.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of times) out.push({ t: Number(m[1]) * 60 + Number(m[2]), text: words });
-  }
-  return out.sort((a, b) => a.t - b.t);
-}
-
 async function renderLyrics(box) {
   const t = player.current;
   if (!t) {
@@ -412,18 +404,9 @@ async function renderLyrics(box) {
   box.append(h('div', { class: 'music-head' }, h('h3', {}, t.title), h('span', { class: 'muted' }, t.performer)));
   const body = h('div', { class: 'lyrics' }, h('div', { class: 'muted' }, 'Ищем текст…'));
   box.append(body);
-  const key = t.chatId + ':' + t.msgId;
-  if (lyricsFor !== key || !lyrics) {
-    lyricsFor = key;
-    lyrics = null;
-    try {
-      const r = await window.libre.lyrics({ artist: t.performer, title: t.title, duration: t.duration });
-      if (lyricsFor !== key) return;
-      lyrics = r ? { lines: parseLrc(r.syncedLyrics), plain: r.plainLyrics, instrumental: r.instrumental } : { lines: [], plain: '' };
-    } catch {
-      lyrics = { lines: [], plain: '' };
-    }
-  }
+  const lyrics = await loadLyrics();
+  if (!body.isConnected || player.current !== t) return;
+  lastLine = -1;
   clear(body);
   if (lyrics.instrumental) body.append(h('div', { class: 'empty' }, '♪ Инструментальная композиция'));
   else if (lyrics.lines.length) {
@@ -435,10 +418,9 @@ async function renderLyrics(box) {
 
 let lastLine = -1;
 function syncLyrics() {
-  if (tab !== 'lyrics' || !lyrics?.lines.length) return;
-  const now = player.audio.currentTime + 0.25;
-  let i = -1;
-  for (let k = 0; k < lyrics.lines.length && lyrics.lines[k].t <= now; k++) i = k;
+  const lyrics = tab === 'lyrics' ? lyricsNow() : null;
+  if (!lyrics?.lines.length) return;
+  const i = lineAt(lyrics.lines);
   if (i === lastLine) return;
   lastLine = i;
   document.querySelectorAll('.ly-line').forEach((el) => {

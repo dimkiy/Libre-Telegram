@@ -6,6 +6,7 @@ import { avatar, badges } from './chats.js';
 import { stickerView } from './sticker.js';
 import { icon } from './icons.js';
 import { poll } from './chat.js';
+import { hasFocus } from './active.js';
 import { richMessage } from './rich.js';
 import { toggleMediaPanel } from './emoji.js';
 import { parseMarkup, attachFormatting } from './format.js';
@@ -44,7 +45,7 @@ export function initComments() {
 
 // комментарии на экране считаются прочитанными, как в Telegram
 function readThread(ids) {
-  if (!thread || !ids.length || !document.hasFocus()) return;
+  if (!thread || !ids.length || !hasFocus()) return;
   td({ _: 'viewMessages', chat_id: thread.chatId, message_ids: ids, source: { _: 'messageSourceMessageThreadHistory' }, force_read: true }).catch(() => {});
 }
 
@@ -238,7 +239,7 @@ function comment(m) {
   }
   const el = h('div', { class: 'cm' + (m.is_outgoing ? ' out' : ''), 'data-id': String(m.id) },
     h('div', { class: 'cm-av', onclick: () => { if (user) emit('user-info', sid); } }, m.sender_id._ === 'messageSenderUser' ? avatar(user || { id: sid, first_name: '?' }, 34) : avatar(state.chats.get(sid) || { id: sid, title: '?' }, 34)),
-    h('div', { class: 'cm-bubble' },
+    h('div', { class: 'cm-bubble' + (mediaEl && !text?.text ? ' bare' : '') },
       h('div', { class: 'cm-name', style: { color: colorFor(sid) } }, senderName(m.sender_id), user ? badges(user, null) : null),
       replyEl,
       mediaEl,

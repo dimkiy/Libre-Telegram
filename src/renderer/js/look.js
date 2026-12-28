@@ -2,6 +2,8 @@
 // форма аватарок, шрифт, ширина списка чатов, анимации. Хранится в settings.look
 // и уходит в Libre Cloud вместе с остальными настройками.
 import { state, on, setSetting } from './state.js';
+import { glassOn, feat, perf } from './features.js';
+import { applyUserTheme, userThemeBase } from './usertheme.js';
 
 export const THEMES = [
   ['night', 'Ночная'],
@@ -42,9 +44,12 @@ export function applyLook() {
   for (const k of ['--libre', '--blue-text', '--counter', '--send', '--switch', '--fab', '--online', '--link-in', '--reply-in', '--name-message', '--tab-sel', '--folder-on', '--folder-line']) set(k, L.accent);
   for (const k of ['--on-libre', '--on-tab']) set(k, L.accent ? (luminance(L.accent) > 0.45 ? '#111114' : '#fff') : '');
   set('--out', L.outBubble);
+  set('--out-user', L.outBubble);
+  document.body.classList.toggle('own-out', !!L.outBubble);
   if (L.outBubble) {
     const light = luminance(L.outBubble) > 0.45;
     set('--text-out', light ? '#000000' : '#ffffff');
+    set('--text-out-user', light ? '#000000' : '#ffffff');
     set('--time-out', light ? 'rgba(0,0,0,.45)' : 'rgba(255,255,255,.62)');
     set('--check-out', light ? '#4fae4e' : 'rgba(255,255,255,.88)');
     set('--reply-out', light ? '#3a8a35' : '#ffffff');
@@ -58,7 +63,10 @@ export function applyLook() {
   b.density = L.density === 'compact' ? 'compact' : 'normal';
   b.avatars = L.avatars === 'square' ? 'square' : 'round';
   b.tails = L.bubbleTails === false ? 'off' : 'on';
-  b.anim = L.animations === false ? 'off' : 'on';
+  b.anim = L.animations === false || !perf().anim ? 'off' : 'on';
+  document.body.classList.toggle('glass', glassOn());
+  document.body.classList.toggle('rail', !!feat('sideRail'));
+  document.body.classList.toggle('bold-text', !!state.settings.boldText);
 }
 
 // цвет полосы окна под тему (кнопки свернуть/развернуть/закрыть рисует Windows)
@@ -78,18 +86,26 @@ export async function setLook(patch) {
   applyLook();
 }
 
-export function initLook() {
-  applyLook();
-  on('settings', ({ k }) => { if (k === 'look') applyLook(); });
-}
-
-export function setTheme(v) {
-  document.documentElement.dataset.theme = v;
+// какая тема показана на самом деле: «Стекло» всегда тёмное, своя тема опирается на одну из встроенных
+export function applyTheme() {
+  document.documentElement.dataset.theme = glassOn() ? 'night' : userThemeBase() || state.settings.theme || 'night';
+  applyUserTheme();
   syncTitlebar();
-  return setSetting('theme', v);
 }
 
-export const isNight = (t = state.settings.theme) => !LIGHT_THEMES.includes(t);
+export function initLook() {
+  applyTheme();
+  applyLook();
+  on('settings', ({ k }) => { if (k === 'theme' || k === 'glass' || k === 'userTheme') applyTheme(); if (['look', 'glass', 'sideRail', 'boldText', 'perf'].includes(k)) applyLook(); });
+}
+
+export async function setTheme(v) {
+  if (state.settings.userTheme) await setSetting('userTheme', '');
+  await setSetting('theme', v); // показ — через applyTheme по событию settings
+  applyTheme();
+}
+
+export const isNight = (t = document.documentElement.dataset.theme || state.settings.theme) => !LIGHT_THEMES.includes(t);
 
 // Иконки приложения (PrizmaAppIcon): перекрашиваем основную иконку фильтрами, как варианты в Android
 export const APP_ICONS = [

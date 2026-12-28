@@ -3,6 +3,8 @@
 import { h, clear, fileUrl, toast } from './util.js';
 import { onActive } from './active.js';
 import { state, on, setSetting } from './state.js';
+import { STYLES, mountLive, unmount, thumb } from './livewall.js';
+import { glassOn, EMBEDDED } from './features.js';
 
 // живые градиенты Android-версии (PALETTES / PALETTE_NAMES)
 export const PALETTES = [
@@ -13,7 +15,7 @@ export const PALETTES = [
   ['#FF3CAC', '#784BA0', '#2B86C5', '#2BE0C5'],
 ];
 export const PALETTE_NAMES = ['Призма', 'Аврора', 'Закат', 'Океан', 'Неон'];
-export const DEFAULT_WALL = { type: 'default', palette: 0, color: '#1f2a36', color2: '#3b2a4f', path: '', dim: 0, blur: 0, motion: true };
+export const DEFAULT_WALL = { type: 'default', palette: 0, style: 0, tint: '#ffffff', color: '#1f2a36', color2: '#3b2a4f', path: '', dim: 0, blur: 0, motion: true };
 
 let layer = null;
 let currentChat = 0;
@@ -40,7 +42,10 @@ export function paint(el, w) {
   el.style.background = '';
   el.style.filter = '';
   el.style.removeProperty('--wp-dim');
-  if (w.type === 'live') {
+  if (el === layer && w.type !== 'style') unmount();
+  if (w.type === 'style') {
+    if (el === layer) mountLive(el, w); else el.append(thumb(w.style, w.tint, 580, 240));
+  } else if (w.type === 'live') {
     const p = PALETTES[Math.max(0, Math.min(PALETTES.length - 1, w.palette | 0))];
     el.append(h('div', { class: 'wp-live' + (w.motion === false ? ' still' : ''), style: { '--c1': p[0], '--c2': p[1], '--c3': p[2], '--c4': p[3] } }));
   } else if (w.type === 'color') {
@@ -58,7 +63,15 @@ export function paint(el, w) {
 
 function apply() {
   if (!layer) return;
-  const w = wallFor(currentChat);
+  let w = wallFor(currentChat);
+  const glass = glassOn();
+  // «Стекло»: обои лежат под всем окном; стандартного узора там нет — вместо него первый живой стиль
+  const home = glass ? document.body : document.querySelector('.messages-wrap');
+  if (layer.parentNode !== home) { home.prepend(layer); delete layer.dataset.key; }
+  if (glass && w.type === 'default') w = { ...w, type: 'style', style: 0 };
+  // светлые картинки притемняем, иначе текст на полупрозрачных панелях не прочитать
+  if (glass && w.type !== 'style') w = { ...w, dim: Math.max(35, w.dim | 0) };
+  if (EMBEDDED && glass) { layer.remove(); return; }
   if (layer.dataset.key === JSON.stringify(w)) return;
   layer.dataset.key = JSON.stringify(w);
   paint(layer, w);
@@ -96,13 +109,10 @@ export async function pickMedia() {
 
 export async function initWallpaper() {
   perChat = (await window.libre.get('ui.chatWallpapers')) || {};
-  const wrap = document.querySelector('.messages-wrap');
-  if (wrap) {
-    layer = h('div', { id: 'wallpaper', 'aria-hidden': 'true' });
-    wrap.prepend(layer);
-  }
+  layer = h('div', { id: 'wallpaper', 'aria-hidden': 'true' });
+  if (EMBEDDED) layer.classList.add('in-pane'); // под второй половиной экрана в «Стекле» — обои главного окна
   on('chat-opened', (id) => { currentChat = id; apply(); });
-  on('settings', ({ k }) => { if (k === 'wallpaper') apply(); });
+  on('settings', ({ k }) => { if (k === 'wallpaper' || k === 'glass') apply(); });
   apply();
 }
 
@@ -118,7 +128,7 @@ export async function openWallpaperPicker(chatId = 0) {
   const close = () => { back.remove(); document.removeEventListener('keydown', esc); };
   const esc = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc);
-  const types = [['default', 'Стандартный'], ['live', 'Живой'], ['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Картинка'], ['video', 'Видео']];
+  const types = [['default', 'Стандартный'], ['style', 'Живые обои'], ['live', 'Градиент в движении'], ['color', 'Цвет'], ['gradient', 'Градиент'], ['image', 'Картинка'], ['video', 'Видео']];
   const tabs = h('div', { class: 'wp-tabs' });
   const draw = () => {
     paint(preview, w);
@@ -131,6 +141,11 @@ export async function openWallpaperPicker(chatId = 0) {
       draw();
     } }, label)));
     clear(controls);
+    if (w.type === 'style') {
+      controls.append(h('div', { class: 'wp-styles' }, STYLES.map((name, i) => h('button', { class: 'wp-style' + ((w.style | 0) === i ? ' on' : ''), title: name, onclick: () => { w.style = i; draw(); } }, thumb(i, w.tint, 180, 100), h('span', {}, name)))),
+        colorField('Оттенок', w.tint, (v) => { w.tint = v; paint(preview, w); }),
+        toggleRow('Движение', w.motion !== false, (v) => { w.motion = v; }));
+    }
     if (w.type === 'live') {
       controls.append(h('div', { class: 'wp-palettes' }, PALETTES.map((p, i) => h('button', { class: 'wp-pal' + ((w.palette | 0) === i ? ' on' : ''), title: PALETTE_NAMES[i],
         style: { background: `linear-gradient(135deg, ${p[0]}, ${p[1]}, ${p[2]}, ${p[3]})` }, onclick: () => { w.palette = i; draw(); } }, h('span', {}, PALETTE_NAMES[i])))),
@@ -143,6 +158,7 @@ export async function openWallpaperPicker(chatId = 0) {
     }
     if (w.type === 'image' || w.type === 'video') {
       controls.append(h('button', { class: 'btn small', onclick: async () => { const m = await pickMedia(); if (m) { w = { ...w, type: m.video ? 'video' : 'image', path: m.path }; draw(); } } }, 'Выбрать другой файл'),
+        h('p', { class: 'muted small' }, 'Подойдёт своё видео (mp4, webm, mov), GIF или картинка. Видео стоит на паузе, пока окно неактивно.'),
         rangeRow('Размытие', w.blur | 0, 0, 20, (v) => { w.blur = v; paint(preview, w); }));
     }
     if (w.type !== 'default') controls.append(rangeRow('Затемнение', w.dim | 0, 0, 80, (v) => { w.dim = v; paint(preview, w); }));

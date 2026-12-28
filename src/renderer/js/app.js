@@ -25,6 +25,13 @@ import { initDock } from './dock.js';
 import { avatar, badges } from './chats.js';
 import { h, clear } from './util.js';
 import { userName } from './state.js';
+import { PANE, EMBEDDED } from './features.js';
+import { initPane, openPaneChat } from './pane.js';
+import { initIsland } from './island.js';
+import { initSideRail } from './siderail.js';
+import { initSplit } from './split.js';
+import { loadThemes } from './usertheme.js';
+import { player } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 let view = 'chats';
@@ -75,6 +82,7 @@ async function onAuth(st) {
     state.me = await td({ _: 'getMe' });
     state.users.set(state.me.id, state.me);
     $('app').hidden = false;
+    if (PANE) { emit('ready', state.me); openPaneChat(); return; }
     loadList({ _: 'chatListMain' });
     emit('ready', state.me);
   }
@@ -87,6 +95,7 @@ async function onAuth(st) {
 async function main() {
   initEmojify();
   await loadSettings();
+  await loadThemes().catch(() => {});
   window.libre.onUpdate((u) => {
     handleUpdate(u);
     if (u._ === 'updateAuthorizationState') onAuth(u.authorization_state);
@@ -94,19 +103,26 @@ async function main() {
   });
   window.libre.onProxyChanged(() => emit('proxy-changed'));
   window.libre.onError((m) => toast(m, 'bad'));
+  // настройку поменяли в другом окне Libre
+  window.libre.onStored(({ k, v }) => {
+    if (k === 'settings') return;
+    const m = /^settings\.(\w+)$/.exec(k);
+    if (m) { state.settings[m[1]] = v; emit('settings', { k: m[1], v }); }
+    if (k === 'ui.themes') loadThemes().then(() => emit('settings', { k: 'userTheme' }));
+  });
   window.libre.onFocus((f) => document.body.classList.toggle('blurred', !f && !!state.settings.screenBlur));
 
   // 0.7: оформление Libre для Android. Один раз переводим прежние темы на темы Android; темы Telegram Desktop остались в списке
   const THEME_OF = { dark: 'night', light: 'day' };
-  if (!(await window.libre.get('ui.themeAndroid'))) {
+  if (!PANE && !(await window.libre.get('ui.themeAndroid'))) {
     const t = state.settings.theme;
     await setTheme({ ...THEME_OF, tg: 'night', 'tg-light': 'day' }[t] || t || 'night');
     if (state.settings.look?.radius === 16) await setSetting('look', { ...state.settings.look, radius: 17 });
     await window.libre.set('ui.themeAndroid', true);
   } else if (THEME_OF[state.settings.theme]) await setTheme(THEME_OF[state.settings.theme]); // пришла из старой облачной копии
-  document.documentElement.dataset.theme = state.settings.theme || 'night';
   initLook();
   hydrateIcons();
+  if (PANE) return startPane();
   const openSearch = () => { if (view !== 'chats') emit('view', 'chats'); $('chat-search').focus(); $('chat-search').select(); };
   const closeSearch = () => {
     const s = $('chat-search');
@@ -138,6 +154,15 @@ async function main() {
   initGifts();
   initComments();
   initWallpaper();
+  initIsland();
+  initSideRail();
+  initSplit();
+  // окна чатов просят включить трек или открыть раздел здесь
+  window.libre.onRelay(({ type, detail }) => {
+    if (type === 'play') { const t = detail.queue?.[detail.index]; if (t && player.current?.chatId === t.chatId && player.current?.msgId === t.msgId) player.toggle(); else player.play(detail.queue || [], detail.index); }
+    else if (type === 'enqueue') player.enqueue(detail.track, detail.next);
+    else { document.body.classList.add('has-chat'); emit(type, detail); }
+  });
   initWallet();
   initStories();
   applyAppIcon().catch(() => {});
@@ -171,12 +196,40 @@ async function main() {
 
   const info = await window.libre.info();
   if (!info.hasCreds) showSetup();
+  await connect();
+  setView('chats');
+}
+
+async function connect() {
   let r;
   // движок не запустился (например, не загрузилась tdjson.dll) — говорим об этом, а не оставляем пустое окно
   try { r = await window.libre.start(); } catch (e) { showStartError(e.message); return; }
   if (r.conn) authConnection(r.conn);
-  if (r.auth) onAuth(r.auth);
-  setView('chats');
+  // TDLib уже работает (окно перезагрузили или это второй чат) — забираем то, что он прислал раньше
+  if (r.auth?._ === 'authorizationStateReady') {
+    const s = await td({ _: 'getCurrentState' }).catch(() => null);
+    for (const u of s?.updates || []) if (u._ !== 'updateAuthorizationState') handleUpdate(u);
+  }
+  if (r.auth) await onAuth(r.auth);
+}
+
+// вторая половина экрана или отдельное окно: только переписка и профиль
+async function startPane() {
+  initPane();
+  initChat();
+  initEmoji();
+  initMentions();
+  initInfo();
+  initGifts();
+  initComments();
+  initWallpaper();
+  initSnow();
+  window.libre.onTrim(() => { import('./sticker.js').then((m) => m.trimStickers()); window.libre.clearWebCache(); });
+  await connect();
+  on('chat', (c) => { if (!EMBEDDED && c.id === window.__libreOpenChat) document.title = c.title; });
+  on('chat-opened', (id) => { const c = state.chats.get(id); if (!EMBEDDED && c) { document.title = c.title; document.querySelector('#titlebar span').textContent = c.title; } });
+  const c = state.chats.get(PANE);
+  if (!EMBEDDED && c) { document.title = c.title; document.querySelector('#titlebar span').textContent = c.title; }
 }
 
 main().catch((e) => {

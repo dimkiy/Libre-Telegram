@@ -3,6 +3,7 @@
 import { state, on } from './state.js';
 import { isActive, onActive } from './active.js';
 import { isNight } from './look.js';
+import { perf } from './features.js';
 
 const FRAME = 1000 / 30; // 30 кадров в секунду: для снега хватает, а рисования вдвое меньше
 
@@ -20,14 +21,14 @@ export function initSnow() {
   if (!canvas) return;
   ctx = canvas.getContext('2d');
   new ResizeObserver(resize).observe(canvas);
-  on('settings', ({ k }) => { if (k === 'snow' || k === 'theme') apply(); });
+  on('settings', ({ k }) => { if (k === 'snow' || k === 'theme' || k === 'perf') apply(); });
   onActive(apply); // окно не активно — снег замирает
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', apply);
   apply();
 }
 
 function enabled() {
-  return state.settings.snow !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return state.settings.snow !== false && perf().snow && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function apply() {

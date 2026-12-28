@@ -1,0 +1,225 @@
+/* «Стекло» и функции, которые включаются вместе с ним. Размытия (backdrop-filter) здесь нет намеренно:
+   поверх живых обоев оно пересчитывалось бы на каждый кадр. Панели просто полупрозрачные. */
+
+/* ---------- обои ---------- */
+.wp-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wp-nogl { background: radial-gradient(at 20% 20%, #3a3c42, #0c0d10 70%); }
+.wp-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wp-style { position: relative; aspect-ratio: 1.8; border: 0; padding: 0; border-radius: 14px; overflow: hidden; cursor: pointer; background: #111; }
+.wp-style span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font-size: 12px; font-weight: 600; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.wp-style.on { box-shadow: 0 0 0 3px var(--blue-text); }
+body.glass > #wallpaper { position: fixed; inset: 30px 0 0; z-index: 0; background-color: #0c0d10; }
+body.glass > #wallpaper.wpt-default { display: block; }
+#ambient { position: fixed; inset: 30px 0 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .8s; background: radial-gradient(90% 70% at 70% 0, rgba(var(--amb, 120, 128, 150), .5), transparent 70%), radial-gradient(70% 60% at 0 100%, rgba(var(--amb, 120, 128, 150), .32), transparent 70%); }
+body.glass.has-ambient #ambient { opacity: 1; }
+body.has-ambient:not(.glass) .messages-wrap { background-image: radial-gradient(90% 70% at 70% 0, rgba(var(--amb, 120, 128, 150), .22), transparent 70%); }
+
+/* ---------- прозрачные панели ---------- */
+body.glass { background: #0c0d10; }
+body.glass #app { position: relative; z-index: 1; background: transparent;
+  --glass-pane: rgba(15, 15, 18, .68); --glass-fill: rgba(18, 18, 22, .76);
+  --window: transparent; --window-gray: transparent; --bg: transparent; --libre-bg: transparent; --actionbar: transparent; --top-panel: rgba(18, 18, 22, .62); --wallpaper: transparent;
+  --card: rgba(255, 255, 255, .075); --cardsolid: rgba(255, 255, 255, .075); --card2: rgba(255, 255, 255, .1); --divider: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .07);
+  --in: var(--glass-fill); --out: rgba(92, 96, 104, .74); --text-in: #f7f7f8; --text-out: #fff; --time-in: rgba(255, 255, 255, .62); --time-out: rgba(255, 255, 255, .78); --check-out: rgba(255, 255, 255, .9);
+  --reply-out: #fff; --fwd-out: #fff; --panel: rgba(20, 20, 24, .8); --panel-hint: rgba(255, 255, 255, .58); --panel-icons: rgba(255, 255, 255, .7);
+  --search-bg: rgba(255, 255, 255, .09); --glass-top: rgba(255, 255, 255, .09); --glass-tabs: rgba(30, 30, 34, .9); --selected: rgba(255, 255, 255, .16); --selector: rgba(255, 255, 255, .07);
+  --gray-text: rgba(255, 255, 255, .68); --message: rgba(255, 255, 255, .7); --date: rgba(255, 255, 255, .62); --ab-sub: rgba(255, 255, 255, .7); --service: rgba(18, 18, 22, .7); --service-text: #f1f1f3; }
+/* свой цвет сообщений важнее стекла */
+body.glass.own-out #app { --out: var(--out-user); --text-out: var(--text-out-user); --time-out: var(--text-out-user); --check-out: var(--text-out-user); }
+body.glass #titlebar { background: #0f1013; color: #b9bcc3; }
+body.glass #sidebar { background: var(--glass-pane); border-right: 1px solid rgba(255, 255, 255, .06); }
+body.glass #pane, body.glass #view-chats, body.glass.has-wallpaper #view-chats { background: transparent; }
+body.glass .libre-page, body.glass .feed-pane { background: var(--glass-pane); }
+body.glass .page-head.glass-bar { background: rgba(24, 24, 28, .94); }
+body.glass .page-head > .icon-btn, body.glass .page-head .page-back { background: rgba(255, 255, 255, .08); }
+body.glass #chat-head { background: rgba(18, 18, 22, .58); margin: 8px 9px 0; border-radius: 22px; }
+body.glass .select-bar { background: rgba(28, 28, 33, .96); margin: 8px 9px 0; border-radius: 22px; }
+body.glass #pinned-bar { margin: 6px 9px 0; border-radius: 16px; }
+body.glass .bubble:not(.bare):not(.media-only) { box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .07) !important; }
+body.glass .bubble.deleted { border-left: 3px solid #ff7a7a; }
+body.glass .info-panel, body.glass .thread-panel, body.glass #drawer { background: rgba(19, 19, 23, .97); }
+body.glass .info-panel { box-shadow: none; border-left: 1px solid rgba(255, 255, 255, .06); }
+body.glass .info-group { margin: 8px 10px 0; border-radius: 18px; background: rgba(255, 255, 255, .055); box-shadow: none; overflow: hidden; }
+body.glass .info-head { margin: 0 10px; border-radius: 22px; overflow: hidden; background: rgba(255, 255, 255, .055); }
+body.glass .info-head.has-cover { background: var(--cover, rgba(255, 255, 255, .055)); }
+body.glass .mention-pop, body.glass .emoji-panel, body.glass .emoji-title, body.glass .search-in-chat, body.glass .fmt-preview, body.glass .calc-chip { background: #1b1b20; }
+body.glass .set-row select, body.glass .pg-top select { background: #26262c; color: #f2f2f4; }
+body.glass .theme-preview { background: rgba(0, 0, 0, .25); }
+body.glass .to-bottom { background: rgba(28, 28, 33, .92); }
+
+/* ---------- баннеры в списке ---------- */
+.chat-row.covered { background: var(--cover); border-radius: 16px; background-clip: padding-box; border-block: 2px solid transparent; }
+.chat-row.covered:hover { filter: brightness(1.12); }
+.chat-row.covered.on { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .22); }
+
+/* ---------- боковая полоса ---------- */
+#siderail { display: none; }
+body.rail #siderail { position: absolute; left: 0; top: 0; bottom: 0; width: 58px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 10px; border-right: 1px solid var(--divider); overflow-y: auto; scrollbar-width: none; }
+body.rail #sidebar { padding-left: 58px; }
+body.rail #dock { display: none; }
+body.rail #chatlist { padding-bottom: 8px; }
+body.rail #menu-btn { display: none; }
+body.rail .side-head { padding-left: 10px; }
+#siderail button { flex: none; width: 42px; height: 42px; border: 0; border-radius: 14px; background: transparent; color: var(--ab-sub); display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s; }
+#siderail button:hover { background: var(--selector); color: var(--ab-title); }
+#siderail button.on { background: var(--selected); color: var(--ab-title); }
+#siderail button[data-id="ghost"].on { color: #b9adf5; }
+#siderail button:focus-visible { outline: 2px solid var(--libre); }
+.sr-logo img { width: 30px; height: 30px; border-radius: 50%; }
+.sr-gap { flex: 1; min-height: 4px; }
+
+/* ---------- музыкальный остров ---------- */
+.island ~ .icon-btn { flex: none; }
+#chat-head:has(.island:not([hidden])) .head-click { flex: 1 1 0; min-width: 130px; }
+.island { flex: 0 1 300px; min-width: 36px; overflow: hidden; height: 36px; display: flex; align-items: center; gap: 9px; margin: 0 4px; padding: 0 12px 0 5px; border: 0; border-radius: 18px; background: #17171b; color: #f4f4f6; cursor: pointer; font: inherit; font-size: 13.5px; }
+.island[hidden] { display: none; }
+.island:hover { background: #222228; }
+.isl-cover, .isl-art { flex: none; width: 26px; height: 26px; border-radius: 9px; background: #333 center / cover; }
+.isl-text { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.isl-eq { flex: none; display: flex; align-items: center; gap: 2px; height: 14px; }
+.isl-eq i { width: 2.5px; height: 14px; border-radius: 2px; background: currentColor; transform: scaleY(.25); }
+.island.playing .isl-eq i { animation: isl-eq .9s steps(6) infinite alternate; }
+.island.playing .isl-eq i:nth-child(2) { animation-duration: .6s; }
+.island.playing .isl-eq i:nth-child(3) { animation-duration: .75s; }
+@keyframes isl-eq { to { transform: scaleY(1); } }
+body[data-anim="off"] .isl-eq i { animation: none !important; transform: scaleY(.6); }
+body.has-island #view-chats:not([hidden]) ~ #player-bar { display: none; }
+body.has-island #view-chats #chat { padding-bottom: 0 !important; }
+body.has-island #view-chats #messages { padding-bottom: 10px; }
+.isl-panel { position: fixed; z-index: 60; width: 360px; max-width: calc(100vw - 16px); max-height: calc(100vh - 120px); overflow-y: auto; padding: 14px; border-radius: 26px; background: #1a1a1f; color: #f4f4f6; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); animation: pop .15s; --libre: #f4f4f6; --on-libre: #1a1a1f; accent-color: #f4f4f6; }
+.isl-top { display: flex; align-items: center; gap: 12px; }
+.isl-art { width: 54px; height: 54px; border-radius: 16px; }
+.isl-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.isl-meta b, .isl-meta span, .isl-qt b, .isl-qt i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isl-meta span, .isl-row, .isl-next, .isl-q { color: rgba(255, 255, 255, .68); font-size: 13px; }
+.isl-panel .icon-btn { color: #f4f4f6; }
+.isl-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.isl-seek { flex: 1; min-width: 0; }
+.isl-btns { display: flex; align-items: center; gap: 6px; }
+.isl-btns .round-btn { background: #f4f4f6; color: #1a1a1f; }
+.isl-vol { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.isl-vol input { width: 110px; }
+.isl-next { margin: 12px 2px 4px; }
+.isl-q { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 6px; border-radius: 12px; cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
+.isl-q:hover { background: rgba(255, 255, 255, .08); }
+.isl-qt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.isl-qt b { color: #f4f4f6; font-weight: 600; }
+.isl-qt i { font-style: normal; }
+
+/* ---------- текст песни позади сообщений ---------- */
+#chat-lyrics { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; justify-content: center; gap: .35em; padding: 0 7%; pointer-events: none; overflow: hidden; font-size: clamp(22px, 3.4vw, 44px); font-weight: 800; line-height: 1.15; color: var(--ab-title); }
+#chat-lyrics[hidden] { display: none; }
+#chat-lyrics p { margin: 0; opacity: .16; }
+#chat-lyrics p.past { opacity: .1; }
+#chat-lyrics p.on { opacity: .62; }
+
+/* ---------- два чата рядом ---------- */
+@media (min-width: 1000px) {
+  body.split #app { grid-template-columns: var(--list-w, 360px) minmax(0, calc((100% - var(--list-w, 360px)) * var(--split, .5) - 3px)) 6px minmax(0, 1fr); }
+}
+@media (max-width: 999px) { #split, #split-grip { display: none; } }
+#split { width: 100%; height: 100%; border: 0; color-scheme: dark; background: transparent; }
+[data-theme="day"] #split, [data-theme="blue"] #split, [data-theme="arctic"] #split, [data-theme="tg-light"] #split { color-scheme: light; }
+#split-grip { cursor: col-resize; background: var(--divider); position: relative; }
+#split-grip::after { content: ""; position: absolute; left: 2px; top: calc(50% - 18px); width: 2px; height: 36px; border-radius: 1px; background: var(--gray-text); }
+body.split-drag iframe { pointer-events: none; }
+body.split-drag { cursor: col-resize; user-select: none; }
+#split-zone { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 30; display: grid; place-items: center; background: color-mix(in srgb, var(--libre) 14%, transparent); border: 2px dashed var(--libre); border-radius: 18px; }
+#split-zone.on { background: color-mix(in srgb, var(--libre) 34%, transparent); }
+#split-zone span { padding: 8px 16px; border-radius: 16px; background: #1b1b20; color: #fff; font-weight: 600; pointer-events: none; }
+/* страница-чат: только переписка */
+body.pane #sidebar { display: none; }
+body.pane #app { grid-template-columns: minmax(0, 1fr); }
+body.pane-in { padding-top: 0; }
+body.pane-in #app { height: 100vh; }
+body.pane-in #titlebar { display: none; }
+html:has(body.glass.pane-in), body.glass.pane-in { background: transparent; }
+body.pane-in #auth, body.pane-in .story-viewer, body.pane-in .viewer, body.pane-in .modal-back { top: 0; }
+@media (max-width: 860px) { body.pane #pane { display: flex !important; } body.pane #chat-head .back { display: none; } }
+
+/* ---------- вкладки быстрых чатов ---------- */
+#quick-tabs { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 9px 7px; overflow-x: auto; scrollbar-width: none; }
+#quick-tabs[hidden] { display: none; }
+#view-chats { display: flex; flex-direction: column; }
+#view-chats[hidden] { display: none; }
+#quick-tabs.drop { box-shadow: inset 0 0 0 2px var(--libre); border-radius: 18px; }
+.qt { flex: 0 1 auto; min-width: 44px; max-width: 190px; height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 6px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--panel) 96%, transparent); color: var(--ab-title); font: inherit; font-size: 13.5px; cursor: pointer; }
+.qt:hover { filter: brightness(1.15); }
+.qt.on { box-shadow: inset 0 0 0 1.5px var(--blue-text); }
+.qt-av { width: 24px; height: 24px; }
+.qt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qt-x { flex: none; display: grid; place-items: center; opacity: .55; }
+.qt-x:hover { opacity: 1; }
+.qt-add { flex: none; width: 36px; height: 36px; border: 0; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--panel) 96%, transparent); color: var(--ab-title); cursor: pointer; }
+body.has-qt #player-bar { bottom: 56px; }
+
+/* ---------- мелочи оформления ---------- */
+body.bold-text .bubble .text { font-weight: 600; }
+
+/* ---------- карточка «Стекло» ---------- */
+.glass-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 16px 16px 16px 18px; border-radius: 34px 10.2px; color: #f3f4f6; background: linear-gradient(120deg, #17181c 10%, #4a4d55 45%, #1b1c21 60%, #5b5f69); --sw-on: #f3f4f6; --sw-dot: #17181c; --sw-track: rgba(255, 255, 255, .25); --sw-thumb: rgba(255, 255, 255, .7); --sw-edge: rgba(255, 255, 255, .5); }
+.gc-main { display: flex; align-items: center; gap: 14px; width: 100%; cursor: pointer; }
+.gc-main b { font-size: 20px; }
+.gc-main .cell-text span { font-size: 13px; opacity: .92; white-space: normal; }
+.glass-card .btn { background: rgba(255, 255, 255, .18); color: #fff; }
+.net-status { white-space: pre-line; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- плагины ---------- */
+.page-body.wide { padding-inline: 14px; overflow: hidden; }
+.wide .set-page { height: 100%; }
+.pg { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; height: 100%; }
+.pg-side { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.pg-h { padding: 10px 12px 4px; font-size: 12.5px; font-weight: 700; color: var(--libre); }
+.pg-tab { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: var(--ab-title); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+.pg-tab:hover { background: var(--selector); }
+.pg-tab.on { background: var(--cardsolid); }
+.pg-tab span { flex: 1; }
+.pg-tab b { font-size: 12.5px; font-weight: 500; color: var(--gray-text); }
+.pg-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pg-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-top .libre-search { flex: 1; min-width: 180px; margin: 0; height: 42px; }
+.pg-top select { width: auto; }
+.pg-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding-bottom: 20px; }
+.pg-list.grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.pg-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding: 14px; border-radius: 22px 6.6px; background: var(--cardsolid); }
+.pg-list.list .pg-card { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 9px 14px; }
+.pg-list.grid .pg-act { grid-column: 1 / -1; }
+.pg-ic { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: #6e7683; }
+.pg-look { background: #7a5fd0; } .pg-chats { background: #2f82c9; } .pg-music { background: #c8455a; } .pg-privacy { background: #2f8f5b; } .pg-net { background: #1f8593; } .pg-speed { background: #b06a1c; }
+.pg-text { display: flex; flex-direction: column; min-width: 0; }
+.pg-text b { font-size: 15px; }
+.pg-text span { font-size: 13px; color: var(--gray-text); }
+.pg-act { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.pg-act .icon-btn { width: 34px; height: 34px; color: var(--gray-text); }
+.pg-act .icon-btn.on { color: var(--libre); }
+.pg-act .switch { margin-left: 6px; }
+.pg-dots { display: flex; }
+.pg-dots i { width: 20px; height: 38px; margin-right: -6px; border-radius: 10px; box-shadow: 0 0 0 1.5px var(--window); }
+.pg-dots i:last-child { margin-right: 0; }
+.pg-none { grid-column: 1 / -1; padding: 40px 20px; text-align: center; color: var(--gray-text); }
+.pg-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+@media (max-width: 1080px) { .pg { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 8px; } .pg-side { flex-direction: row; overflow-x: auto; scrollbar-width: none; } .pg-h { display: none; } .pg-tab { flex: none; } }
+
+/* ---------- оптимизация ---------- */
+.op-load { padding: 16px 18px; border-radius: 28px 8.4px; background: var(--cardsolid); display: flex; flex-direction: column; gap: 10px; }
+.op-row { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.op-bar { height: 10px; width: 100%; border-radius: 5px; overflow: hidden; background: var(--card2); }
+.op-bar i { display: block; height: 100%; width: 0; border-radius: 5px; background: #3fae63; transition: width .4s; }
+.op-bar i.mid { background: #d99a1f; } .op-bar i.hot { background: #e0484d; }
+.op-badge { padding: 4px 12px; border-radius: 12px; font-size: 13px; color: #fff; background: #26804a; }
+.op-badge.mid { background: #8f6410; } .op-badge.hot { background: #bd3439; }
+.op-tiles, .op-profiles { display: grid; gap: 8px; margin-top: 8px; grid-template-columns: repeat(3, 1fr); }
+.op-tiles > div { padding: 12px 14px; border-radius: 20px 6px; background: var(--cardsolid); display: flex; flex-direction: column; gap: 2px; }
+.op-tiles span { font-size: 12.5px; color: var(--gray-text); }
+.op-tiles b { font-size: 17px; }
+.op-profiles { grid-template-columns: repeat(2, 1fr); margin: 0; }
+.op-prof { padding: 12px 14px; border: 0; border-radius: 20px 6px; background: var(--cardsolid); color: var(--ab-title); display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; cursor: pointer; }
+.op-prof span { font-size: 12.5px; color: var(--gray-text); }
+.op-prof.on { box-shadow: inset 0 0 0 2px var(--libre); }
+.set-row.col { flex-direction: column; align-items: stretch; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.op-chip { padding: 7px 13px; border: 0; border-radius: 14px; background: var(--card2); color: var(--ab-title); font: inherit; font-size: 13.5px; cursor: pointer; }
+.op-chip.on { background: var(--libre); color: var(--on-libre); }
+@media (max-width: 620px) { .op-tiles, .op-profiles { grid-template-columns: 1fr; } }
+/* лента лежит поверх чата: под прозрачной панелью переписка не должна просвечивать */
+body.glass #pane:has(> .feed-pane) > .view { visibility: hidden; }

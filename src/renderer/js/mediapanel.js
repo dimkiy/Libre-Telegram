@@ -22,16 +22,30 @@ function lazy(el, make) {
 }
 
 // ---------- премиум-эмодзи ----------
-// Наборы кастомных эмодзи из аккаунта. Видны они всем, а вставлять в сообщение Telegram разрешает только с Premium.
+// Свои наборы, весь каталог Telegram (популярные) и поиск. Видят премиум-эмодзи все; отправлять их Telegram разрешает
+// с Premium, а без него — в «Избранном» и из набора самой группы.
 // В поле ввода эмодзи хранится разметкой ![👍](tg://emoji?id=…), под полем видно, как он будет выглядеть.
-export function premiumPane(box, close, input) {
+const CUSTOM = { _: 'stickerTypeCustomEmoji' };
+
+async function mayUse(chatId, setId) {
+  if (state.me?.is_premium || chatId === state.me?.id) return true;
+  const sg = state.chats.get(chatId)?.type?.supergroup_id;
+  if (!sg) return false;
+  const full = await td({ _: 'getSupergroupFullInfo', supergroup_id: sg }).catch(() => null);
+  return !!setId && String(full?.custom_emoji_sticker_set_id || '0') === String(setId);
+}
+
+export function premiumPane(box, close, input, chatOf = () => window.__libreOpenChat) {
   const premium = !!state.me?.is_premium;
+  const search = h('input', { class: 'mp-search', placeholder: 'Поиск премиум-эмодзи' });
+  const tabs = h('div', { class: 'mp-sets' });
   const body = h('div', { class: 'mp-body mp-premium' });
-  clear(box).append(premium ? null : h('div', { class: 'mp-note' }, 'Премиум-эмодзи в сообщениях видны всем. Вставлять свои можно с Telegram Premium.'), body);
-  const insert = (s) => {
-    if (!premium) { toast('Отправлять премиум-эмодзи можно только с Telegram Premium', 'bad'); return; }
-    const id = s.full_type?.custom_emoji_id;
-    const md = '![' + (s.emoji || '⭐') + '](tg://emoji?id=' + id + ')';
+  clear(box).append(h('div', { class: 'mp-top' }, search), tabs,
+    premium ? '' : h('div', { class: 'mp-note' }, 'Без Telegram Premium их можно отправлять в «Избранное». В других чатах нужен Premium, а видят их все.'), body);
+
+  const insert = async (s) => {
+    if (!(await mayUse(chatOf(), s.set_id))) { toast('В этом чате премиум-эмодзи можно отправлять только с Telegram Premium', 'bad'); return; }
+    const md = '![' + (s.emoji || '⭐') + '](tg://emoji?id=' + s.full_type?.custom_emoji_id + ')';
     const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? input.value.length;
     input.focus();
     input.setSelectionRange(a, b);
@@ -39,18 +53,108 @@ export function premiumPane(box, close, input) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const tile = (s) => lazy(h('button', { class: 'mp-ce', title: s.emoji || '', onclick: () => insert(s) }), (el) => el.append(customEmoji(s.full_type?.custom_emoji_id, 30, 'cemoji', s.emoji || '')));
-  td({ _: 'getInstalledStickerSets', sticker_type: { _: 'stickerTypeCustomEmoji' } }).then(async (r) => {
-    const sets = r.sets || [];
-    if (!sets.length) { body.append(h('div', { class: 'empty small' }, 'Наборов премиум-эмодзи пока нет. Добавьте их в Telegram — они появятся и здесь.')); return; }
-    for (const info of sets) {
-      const grid = h('div', { class: 'mp-grid mp-cegrid' });
-      body.append(h('div', { class: 'mp-title' }, info.title), grid);
-      lazy(grid, async () => {
-        const set = await td({ _: 'getStickerSet', set_id: info.id }).catch(() => null);
-        for (const s of set?.stickers || []) grid.append(tile(s));
-      });
+  const gridOf = (list) => h('div', { class: 'mp-grid mp-cegrid' }, list.map(tile));
+
+  // набор целиком; место под него занято заранее, поэтому список не прыгает
+  const section = (info, own) => {
+    const grid = h('div', { class: 'mp-grid mp-cegrid', style: { minHeight: Math.ceil((info.size || 8) / 8) * 44 + 'px' } });
+    let mine = info.is_installed && !info.is_archived;
+    const btn = h('button', { class: 'mp-add', onclick: async () => {
+      btn.disabled = true;
+      try {
+        await td({ _: 'changeStickerSet', set_id: info.id, is_installed: !mine, is_archived: false });
+        mine = !mine;
+        draw();
+        toast(mine ? 'Набор добавлен' : 'Набор убран');
+        ownTabs();
+      } catch (e) { toast(e.message, 'bad'); }
+      btn.disabled = false;
+    } });
+    const draw = () => { btn.textContent = mine ? 'Убрать' : 'Добавить'; btn.classList.toggle('got', mine); };
+    draw();
+    lazy(grid, async () => {
+      const set = await td({ _: 'getStickerSet', set_id: info.id }).catch(() => null);
+      grid.append(...(set?.stickers || []).map(tile));
+      grid.style.minHeight = '';
+    });
+    return h('div', { class: 'mp-sec' + (own ? ' own' : ''), 'data-set': String(info.id) }, h('div', { class: 'mp-title mp-tline' }, h('span', {}, info.title), btn), grid);
+  };
+
+  let run = 0; // номер показанного списка: ответы для прежнего не дописываем в новый
+  const mark = (btn) => [...tabs.children].forEach((t) => t.classList.toggle('on', t === btn));
+  const showOwn = async () => {
+    const n = ++run;
+    mark(homeBtn);
+    clear(body).append(loader('Загрузка…'));
+    const r = await td({ _: 'getInstalledStickerSets', sticker_type: CUSTOM }).catch((e) => ({ error: e.message, sets: [] }));
+    if (n !== run) return;
+    clear(body);
+    if (r.error) body.append(h('div', { class: 'empty small' }, 'Не удалось загрузить: ' + r.error));
+    else if (!r.sets.length) return showTrending();
+    body.append(...r.sets.map((i) => section(i, true)));
+  };
+  // каталог Telegram: подгружается по мере прокрутки, пока наборы не кончатся
+  const showTrending = async () => {
+    const n = ++run;
+    mark(trendBtn);
+    clear(body);
+    const seen = new Set();
+    let offset = 0;
+    const more = h('div', { class: 'mp-more' });
+    const next = async () => {
+      const r = await td({ _: 'getTrendingStickerSets', sticker_type: CUSTOM, offset, limit: 20 }).catch((e) => ({ error: e.message, sets: [] }));
+      if (n !== run) return;
+      clear(more);
+      if (r.error) { more.append('Не удалось загрузить: ' + r.error); return; }
+      offset += r.sets.length;
+      const fresh = r.sets.filter((i) => !seen.has(i.id));
+      for (const i of fresh) { seen.add(i.id); body.insertBefore(section(i), more); }
+      if (!seen.size) more.append('Telegram пока не прислал каталог. Найдите набор поиском.');
+      else if (r.sets.length && offset < (r.total_count || Infinity)) { const probe = h('div', {}); more.append(loader('Ещё наборы…'), probe); lazy(probe, next); }
+    };
+    more.append(loader('Загрузка…'));
+    body.append(more);
+    body.scrollTop = 0;
+    await next();
+  };
+  const showSearch = async (q) => {
+    const n = ++run;
+    mark(null);
+    clear(body).append(loader('Поиск…'));
+    const isEmoji = /\p{Extended_Pictographic}/u.test(q);
+    const [one, sets] = await Promise.all([
+      td({ _: 'searchStickers', sticker_type: CUSTOM, emojis: isEmoji ? q : '', query: isEmoji ? '' : q, input_language_codes: ['ru', 'en'], offset: 0, limit: 100 }).catch(() => null),
+      isEmoji ? null : td({ _: 'searchStickerSets', sticker_type: CUSTOM, query: q }).catch(() => null),
+    ]);
+    if (n !== run) return;
+    clear(body);
+    if (one?.stickers?.length) body.append(h('div', { class: 'mp-title' }, 'Эмодзи'), gridOf(one.stickers));
+    for (const i of sets?.sets || []) body.append(section(i));
+    if (!body.firstChild) body.append(h('div', { class: 'empty small' }, 'Ничего не найдено. Попробуйте другое слово.'));
+  };
+  const homeBtn = h('button', { class: 'mp-set', title: 'Мои наборы', onclick: () => { search.value = ''; showOwn(); } }, '⭐');
+  const trendBtn = h('button', { class: 'mp-set', title: 'Все наборы Telegram', onclick: () => { search.value = ''; showTrending(); } }, '🔥');
+  const ownTabs = async () => {
+    const r = await td({ _: 'getInstalledStickerSets', sticker_type: CUSTOM }).catch(() => null);
+    if (!r) return;
+    while (tabs.children.length > 2) tabs.lastChild.remove();
+    for (const info of r.sets) {
+      const cover = info.covers?.[0]?.full_type?.custom_emoji_id;
+      const b = h('button', { class: 'mp-set', title: info.title, onclick: async () => {
+        search.value = '';
+        if (!body.querySelector('.own')) await showOwn();
+        const sec = body.querySelector(`[data-set="${info.id}"]`);
+        if (sec) body.scrollTop = sec.offsetTop - body.offsetTop;
+      } });
+      lazy(b, () => b.append(cover ? customEmoji(cover, 26, 'cemoji', info.covers[0].emoji || '') : h('span', { class: 'mp-abbr' }, info.title.slice(0, 2))));
+      tabs.append(b);
     }
-  }).catch((e) => body.append(h('div', { class: 'empty small' }, 'Не удалось загрузить: ' + e.message)));
+  };
+  tabs.append(homeBtn, trendBtn);
+  tabs.addEventListener('wheel', (e) => { if (e.deltaY) { tabs.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q) showSearch(q); else showOwn(); }, 350));
+  ownTabs();
+  showOwn();
 }
 
 // ---------- стикеры ----------

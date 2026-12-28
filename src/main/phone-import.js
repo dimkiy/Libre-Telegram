@@ -57,7 +57,7 @@ function convert({ files }) {
   let playlists = [];
   try {
     const raw = JSON.parse(files.prizma_playlist?.playlists || '[]');
-    playlists = raw.map((p) => ({
+    playlists = raw.filter((p) => p && p.id).map((p) => ({
       phoneId: p.id,
       name: String(p.name || 'Плейлист').slice(0, 64),
       tracks: (p.tracks || []).filter((t) => t && t.did && t.mid).map((t) => ({
@@ -123,39 +123,113 @@ function convert({ files }) {
 
 // Номера Android -> TDLib: каналы и супергруппы на Android хранятся как -channel_id,
 // в TDLib это -100…; номер сообщения в TDLib = серверный номер × 2^20.
-async function resolvePlaylists(playlists, client) {
-  const cache = new Map();
+const ID = 1048576;
+const norm = (x) => String(x || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const songKey = (t) => norm(t.performer) + '|' + norm(t.title);
+const sameSong = (want, a) => norm(a.title || a.file_name?.replace(/\.[^.]+$/, '')) === norm(want.title) && norm(want.title) !== ''
+  && (!norm(want.performer) || !norm(a.performer) || norm(a.performer) === norm(want.performer));
+const trackOf = (m, t) => {
+  const a = m.content.audio;
+  return { chatId: m.chat_id, msgId: m.id, title: a.title || t.title, performer: a.performer || t.performer, duration: a.duration || t.duration };
+};
+
+// openTracks — треки открытого плейлиста с сервера Libre: у них есть публичный источник «канал/номер поста».
+// Порядок поиска песни: само сообщение → публичный пост → та же песня в других чатах аккаунта.
+async function resolvePlaylists(playlists, client, { openTracks = [], onProgress = () => {} } = {}) {
+  const chats = new Map();
   const chatIdOf = async (did) => {
-    if (cache.has(did)) return cache.get(did);
+    if (chats.has(did)) return chats.get(did);
     let id = null;
-    const candidates = did > 0 ? [did] : [-1000000000000 + did, did];
-    for (const c of candidates) {
-      try {
-        await client.invoke({ _: 'getChat', chat_id: c });
-        id = c;
-        break;
-      } catch { /* такого чата нет — пробуем следующий вариант */ }
+    for (const c of did > 0 ? [did] : [-1000000000000 + did, did]) {
+      try { await client.invoke({ _: 'getChat', chat_id: c }); id = c; break; } catch { /* такого чата нет — пробуем следующий вариант */ }
     }
-    cache.set(did, id);
+    // личный чат, которого ещё нет в списке этого компьютера
+    if (id === null && did > 0) id = await client.invoke({ _: 'createPrivateChat', user_id: did, force: false }).then((c) => c.id).catch(() => null);
+    chats.set(did, id);
     return id;
   };
-  let lost = 0;
+
+  // сообщения берём пачками по чатам: сотни треков не превращаются в сотни запросов
+  const direct = new Map(); // «did_mid» -> трек | null (сообщения нет) | undefined (не удалось спросить)
+  const byDid = new Map();
+  for (const p of playlists) for (const t of p.tracks) if (t.did) byDid.set(t.did, [...(byDid.get(t.did) || []), t]);
+  for (const [did, list] of byDid) {
+    const chatId = await chatIdOf(did);
+    if (chatId === null) { for (const t of list) direct.set(did + '_' + t.mid, null); continue; }
+    for (let i = 0; i < list.length; i += 100) {
+      const part = list.slice(i, i + 100);
+      const r = await client.invoke({ _: 'getMessages', chat_id: chatId, message_ids: part.map((t) => t.mid * ID) }).catch(() => null);
+      part.forEach((t, k) => {
+        const m = r?.messages?.[k];
+        // ответа не было совсем (нет сети) — трек оставляем как есть: он найдётся при воспроизведении
+        direct.set(did + '_' + t.mid, r ? (m?.content?._ === 'messageAudio' ? trackOf(m, t) : null) : { chatId, msgId: t.mid * ID, title: t.title, performer: t.performer, duration: t.duration });
+      });
+    }
+  }
+
+  const open = new Map(openTracks.filter((t) => /^[\w]{4,32}\/\d+$/.test(t.src || '')).map((t) => [songKey(t), t]));
+  const publicPost = async (t) => {
+    const src = t.src || open.get(songKey(t))?.src;
+    if (!src) return null;
+    const [name, post] = src.split('/');
+    try {
+      const chat = await client.invoke({ _: 'searchPublicChat', username: name });
+      const m = await client.invoke({ _: 'getMessage', chat_id: chat.id, message_id: Number(post) * ID });
+      return m.content?._ === 'messageAudio' ? trackOf(m, t) : null;
+    } catch { return null; }
+  };
+  let stop = false; // Telegram попросил подождать — дальше не ищем, чтобы не получить ограничение
+  const search = async (t) => {
+    if (stop || !norm(t.title)) return null;
+    try {
+      const r = await client.invoke({ _: 'searchMessages', chat_list: null, query: [t.performer, t.title].filter(Boolean).join(' '), offset: '', limit: 30, filter: { _: 'searchMessagesFilterAudio' }, chat_type_filter: null, min_date: 0, max_date: 0 });
+      const m = (r.messages || []).find((x) => x.content?._ === 'messageAudio' && sameSong(t, x.content.audio));
+      return m ? trackOf(m, t) : null;
+    } catch (e) { if (e.code === 429 || /FLOOD|Too Many/i.test(e.message)) stop = true; return null; }
+  };
+
+  const total = playlists.reduce((n, p) => n + p.tracks.length, 0);
+  const again = new Map(); // одна песня может лежать в нескольких плейлистах
+  const missing = [];
   const out = [];
+  let done = 0, found = 0;
   for (const p of playlists) {
     const tracks = [];
+    const seen = new Set();
     for (const t of p.tracks) {
-      const chatId = await chatIdOf(t.did);
-      if (chatId === null) { lost++; continue; }
-      const track = { chatId, msgId: t.mid * 1048576, title: t.title, performer: t.performer, duration: t.duration };
-      try {
-        const a = (await client.invoke({ _: 'getMessage', chat_id: chatId, message_id: track.msgId })).content?.audio;
-        if (a) Object.assign(track, { title: a.title || track.title, performer: a.performer || track.performer, duration: a.duration });
-      } catch { /* сообщение не загрузилось — трек всё равно оставляем, проверим при воспроизведении */ }
-      tracks.push(track);
+      let track = t.did ? direct.get(t.did + '_' + t.mid) : null;
+      if (!track) {
+        const k = songKey(t);
+        if (!again.has(k)) again.set(k, (await publicPost(t)) || (await search(t)));
+        track = again.get(k);
+        if (track) found++;
+      }
+      onProgress(++done, total);
+      if (!track) { missing.push([t.performer, t.title].filter(Boolean).join(' — ')); continue; }
+      const key = track.chatId + ':' + track.msgId;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tracks.push({ ...track });
     }
     out.push({ id: 'phone' + p.phoneId, name: p.name, tracks });
   }
-  return { playlists: out, lost };
+  return { playlists: out, lost: missing.length, missing: [...new Set(missing)], found };
+}
+
+// Повторный перенос не стирает сделанное на ПК: свои треки и новое имя плейлиста остаются.
+// phoneKeys — что пришло с телефона в прошлый раз: убранное с тех пор на телефоне уберётся и здесь.
+function mergePlaylists(mine, fresh) {
+  const key = (t) => t.chatId + ':' + t.msgId;
+  const next = fresh.map((p) => {
+    const old = mine.find((x) => x.id === p.id);
+    const phoneKeys = p.tracks.map(key);
+    const base = { ...p, phoneName: p.name, phoneKeys };
+    if (!old) return base;
+    const have = new Set(phoneKeys), was = new Set(old.phoneKeys || []);
+    // копии до 1.0.0 не помнили, что пришло с телефона, — тогда ничего не убираем
+    return { ...base, name: old.phoneName && old.name !== old.phoneName ? old.name : p.name, tracks: [...p.tracks, ...old.tracks.filter((t) => !have.has(key(t)) && !was.has(key(t)))] };
+  });
+  return [...mine.map((p) => next.find((x) => x.id === p.id) || p), ...next.filter((p) => !mine.some((x) => x.id === p.id))];
 }
 
 // номера диалогов Android -> TDLib для цветных меток
@@ -170,4 +244,4 @@ async function resolveDialogs(items, client) {
   return out;
 }
 
-module.exports = { unpack, convert, resolvePlaylists, resolveDialogs };
+module.exports = { unpack, convert, resolvePlaylists, mergePlaylists, resolveDialogs };

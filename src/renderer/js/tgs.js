@@ -2,6 +2,8 @@
 // кадр считается один раз и кладётся в общий атлас, все копии эмодзи берут готовую картинку.
 // 30 кадров в секунду, один таймер на всё окно; за тик считаем новые кадры не дольше BUDGET мс, чтобы интерфейс не дёргался.
 import { isActive, onActive } from './active.js';
+import { on as onEvent } from './state.js';
+import { perf } from './features.js';
 
 const FPS = 30;
 const BUDGET = 5;
@@ -100,7 +102,7 @@ function compute(c, i) {
 
 function tick() {
   const now = performance.now();
-  const run = isActive();
+  const run = isActive() && perf().clips;
   let busy = false;
   let first = true;
   for (const p of [...live]) {
@@ -145,6 +147,7 @@ function tick() {
 
 function wake() { if (!timer) timer = setInterval(tick, 1000 / FPS); }
 onActive((on) => { if (on) wake(); });
+onEvent('settings', ({ k }) => { if (k === 'perf') wake(); });
 
 // сменилась тема или акцент — перекрашиваемые эмодзи берут новый цвет
 new MutationObserver(() => { for (const p of [...live]) if (p.tint && p.clip && getComputedStyle(p.holder).color !== p.clip.color) { unbind(p); bind(p); p.shown = -1; wake(); } })

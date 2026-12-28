@@ -6,6 +6,11 @@ import { isMuted } from './notify.js';
 import { td, state, on, emit, download, chatOrder, chatPinned, preview, privateUserId, isOnline, senderName, userName } from './state.js';
 import { wearIcon, myWearSync } from './gifts.js';
 import { emojiTgs } from './sticker.js';
+import { feat } from './features.js';
+import { inTabs, toggleTab } from './split.js';
+import { coverColors, bannerOf, noteBanner } from './profcolors.js';
+import { openWallpaperPicker } from './wallpaper.js';
+import { libreProfile } from './libreprofile.js';
 
 const MAIN = { _: 'chatListMain' };
 const ARCHIVE = { _: 'chatListArchive' };
@@ -108,6 +113,7 @@ export function initChats() {
   }, 250);
 
   const rerender = schedule(render, 160);
+  redrawList = rerender;
   const repaint = schedule(() => paint(box, true));
   box.addEventListener('scroll', repaint, { passive: true });
   new ResizeObserver(repaint).observe(box);
@@ -116,7 +122,8 @@ export function initChats() {
   on('libre-status', rerender);
   on('open-chat', (id) => { selectedId = id; rerender(); });
   on('chat-opened', (id) => { if (!id) { selectedId = 0; rerender(); } });
-  on('settings', ({ k }) => { if (k === 'archiveLock') { archiveUnlocked = false; rerender(); } if (k === 'streamer') rerender(); });
+  window.libre.get('ui.keepUnread').then((v) => { keepUnread = v || {}; }).catch(() => {});
+  on('settings', ({ k }) => { if (k === 'rowBanners' || k === 'glass') rerender(); if (k === 'archiveLock') { archiveUnlocked = false; rerender(); } if (k === 'streamer') rerender(); });
   on('dialog-colors', rerender);
 
   box.addEventListener('click', (e) => {
@@ -130,13 +137,23 @@ export function initChats() {
     const chat = state.chats.get(Number(row.dataset.chat));
     if (!chat) return;
     const inArchive = chat.positions?.some((p) => p.list._ === 'chatListArchive');
+    const mine = chat.type._ === 'chatTypePrivate' && chat.type.user_id === state.me?.id;
     contextMenu(e.clientX, e.clientY, [
+      { label: 'Открыть рядом', action: () => emit('open-split', chat.id) },
+      { label: 'Открыть в отдельном окне', action: () => window.libre.openPaneWindow(chat.id).catch((er) => toast(er.message, 'bad')) },
+      state.settings.quickTabs ? { label: inTabs(chat.id) ? 'Убрать из быстрых вкладок' : 'В быстрые вкладки', action: () => toggleTab(chat.id) } : null,
       { label: chat.unread_count ? 'Отметить прочитанным' : 'Отметить непрочитанным', action: () => chat.unread_count
         ? td({ _: 'viewMessages', chat_id: chat.id, message_ids: [chat.last_message?.id].filter(Boolean), force_read: true, libre_force: true })
         : td({ _: 'toggleChatIsMarkedAsUnread', chat_id: chat.id, is_marked_as_unread: true }) },
       { label: chatPinned(chat, list) ? 'Открепить' : 'Закрепить', action: () => td({ _: 'toggleChatIsPinned', chat_list: list, chat_id: chat.id, is_pinned: !chatPinned(chat, list) }).catch((er) => toast(er.message, 'bad')) },
       { label: inArchive ? 'Вернуть из архива' : 'В архив', action: () => td({ _: 'addChatToList', chat_id: chat.id, chat_list: inArchive ? MAIN : ARCHIVE }) },
       { label: chatMuted(chat) ? 'Включить уведомления' : 'Без звука', action: () => td({ _: 'setChatNotificationSettings', chat_id: chat.id, notification_settings: { ...chat.notification_settings, use_default_mute_for: false, mute_for: chatMuted(chat) ? 0 : 2147483647 } }) },
+      mine ? null : { label: keepUnread[chat.id] ? 'Нечитайка: снова отмечать прочитанным' : 'Нечитайка: оставлять непрочитанным', action: async () => {
+        if (keepUnread[chat.id]) delete keepUnread[chat.id]; else keepUnread[chat.id] = true;
+        await window.libre.set('ui.keepUnread', keepUnread);
+        toast(keepUnread[chat.id] ? 'Чат останется непрочитанным, пока не отметите его сами' : 'Чат снова отмечается прочитанным');
+      } },
+      { label: 'Обои чата…', action: () => openWallpaperPicker(chat.id) },
       { label: 'Цветная метка…', action: () => pickDialogColor(chat) },
       // папки из аккаунта Telegram: добавить/убрать чат (сохраняется и на телефоне)
       ...folders.map((f) => {
@@ -144,6 +161,8 @@ export function initChats() {
         return { label: (inF ? '✓ Убрать из папки «' : 'В папку «') + folderTitle(f) + '»', action: () => import('./folders.js').then((m) => m.toggleChatInFolder(chat.id, f.id, inF)) };
       }),
       { label: 'Информация', action: () => emit('chat-info', chat.id) },
+      { label: 'Очистить историю', danger: true, action: () => emit('chat-clear', chat.id) },
+      ['chatTypeSupergroup', 'chatTypeBasicGroup'].includes(chat.type._) ? { label: chat.type.is_channel ? 'Покинуть канал' : 'Покинуть группу', danger: true, action: () => emit('chat-leave', chat.id) } : null,
     ]);
   });
 
@@ -310,6 +329,19 @@ function paint(box = document.getElementById('chatlist'), onlyIfMoved = false) {
   if (!searchResults && chats.length && to >= chats.length - 10) loadMore(list);
 }
 
+let keepUnread = {};
+let redrawList = () => {};
+
+// подложка строки: баннер Libre у выбранного чата, иначе цвета профиля Telegram
+function rowCover(c, user) {
+  if (!feat('rowBanners')) return null;
+  const col = coverColors(user || c);
+  const url = user && c.id === selectedId ? bannerOf(user.id) : '';
+  if (user && c.id === selectedId && user.id !== state.me?.id) libreProfile(user.id).then((p) => { if (noteBanner(user.id, p)) redrawList(); });
+  if (url) return `linear-gradient(90deg, rgba(10,10,12,.72), rgba(10,10,12,.35)), url("${url}") center / cover`;
+  return col ? `linear-gradient(90deg, color-mix(in srgb, ${col[0]} 34%, transparent), color-mix(in srgb, ${col[1]} 10%, transparent))` : null;
+}
+
 function row(c, hideName) {
   const uid = privateUserId(c);
   const user = uid ? state.users.get(uid) : null;
@@ -325,7 +357,8 @@ function row(c, hideName) {
   const draft = c.draft_message?.content?.text?.text;
   const av = isMe ? h('div', { class: 'avatar saved', style: { width: '52px', height: '52px' } }, icon('bookmarkFill', 26)) : avatar(c, 52);
   const label = dialogColors[c.id];
-  return h('div', { class: 'chat-row' + (c.id === selectedId ? ' on' : ''), 'data-chat': c.id, style: label ? { '--label': label } : null },
+  const cover = hideName ? null : rowCover(c, user);
+  return h('div', { class: 'chat-row' + (c.id === selectedId ? ' on' : '') + (cover ? ' covered' : ''), 'data-chat': c.id, draggable: 'true', style: { '--label': label || null, '--cover': cover } },
     label ? h('span', { class: 'dialog-label' }) : null,
     h('div', { class: 'av-wrap' }, av, dot),
     h('div', { class: 'chat-mid' },
