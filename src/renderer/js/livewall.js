@@ -7,7 +7,7 @@ import { perf } from './features.js';
 export const STYLES = ['Шёлковые ленты', 'Каустика', 'Жидкий металл', 'Рельеф', 'Сияние', 'Ртуть'];
 
 const HEAD = `precision highp float;
-uniform vec2 r; uniform float t; uniform vec3 c;
+uniform vec2 r; uniform float t; uniform vec3 c; uniform vec3 q[4];
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -48,7 +48,12 @@ const BODY = [
   float in1=smoothstep(.98,1.06,f); vec3 nn=normalize(vec3(-g*.09,1.)); float hl=pow(max(dot(nn,normalize(vec3(.45,.65,.6))),0.),26.);
   float rim=pow(1.-nn.z,2.); float bg=.035+.05*fb(p*1.6+t*.02); float en=.5+.5*sin(nn.y*7.+nn.x*3.);
   vec3 m=vec3(.10,.105,.115)+vec3(.55,.56,.59)*en*(.25+.55*rim)+hl*.85; return mix(vec3(bg),m*.8,in1); }`,
+// «Градиент в движении»: четыре цвета палитры плавают и перетекают друг в друга
+`vec3 st(vec2 u, vec2 p){ float a=r.x/r.y, t=t*1.9; p+=.12*vec2(sin(p.y*3.+t*.5),cos(p.x*2.6-t*.42)); vec3 k=vec3(0.); float s=0.;
+  for(int n=0;n<4;n++){ float i=float(n); vec2 o=vec2(sin(t*(.31+i*.05)+i*1.9)*.5*a,cos(t*(.27+i*.06)+i*2.4)*.46);
+    vec2 d=p-o; float w=exp(-dot(d,d)*3.4)+.02; k+=q[n]*w; s+=w; } return k/s; }`,
 ];
+export const GRADIENT = BODY.length - 1;
 const VS = 'attribute vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }';
 
 const rgb = (hex) => { const n = parseInt(/^#([0-9a-f]{6})$/i.exec(hex || '')?.[1] || 'ffffff', 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -92,9 +97,9 @@ class Gl {
     }
     g.bindAttribLocation(p, 0, 'a');
     g.linkProgram(p);
-    return (this.programs[i] = { p, r: g.getUniformLocation(p, 'r'), t: g.getUniformLocation(p, 't'), c: g.getUniformLocation(p, 'c') });
+    return (this.programs[i] = { p, r: g.getUniformLocation(p, 'r'), t: g.getUniformLocation(p, 't'), c: g.getUniformLocation(p, 'c'), q: g.getUniformLocation(p, 'q') });
   }
-  draw(style, tint, time, w, h) {
+  draw(style, tint, time, w, h, colors = null) {
     if (!this.ok) return false;
     const g = this.gl, k = this.program(style);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -103,6 +108,7 @@ class Gl {
     g.uniform2f(k.r, w, h);
     g.uniform1f(k.t, time);
     g.uniform3fv(k.c, rgb(tint));
+    if (k.q && colors) g.uniform3fv(k.q, colors.flatMap(rgb));
     g.drawArrays(g.TRIANGLES, 0, 3);
     return true;
   }
@@ -111,7 +117,24 @@ class Gl {
 const clampStyle = (i) => Math.max(0, Math.min(BODY.length - 1, i | 0));
 
 // ---------- основной слой ----------
-let main = null, cur = null, timer = 0, rate = 0, clock = 40, last = 0;
+let main = null, cur = null, stopTick = null, rate = 0, clock = 40, pace = 0;
+
+// Кадры вровень с экраном и без лишней работы: спим до нужного времени и только потом ждём ближайшее обновление экрана.
+// Таймер сам по себе попадал между обновлениями, и движение подрагивало; обновлять каждый кадр — зря греть компьютер.
+function ticker(fps, fn) {
+  const step = 1000 / fps;
+  let t = 0, raf = 0, last = performance.now(), on2 = true;
+  const run = (now) => {
+    if (!on2) return;
+    if (now - last < step * 0.8) { raf = requestAnimationFrame(run); return; } // рано: этот кадр экрана пропускаем
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (fn(dt) === false) { on2 = false; return; }
+    if (on2) t = setTimeout(() => { raf = requestAnimationFrame(run); }, Math.max(0, now + step - performance.now() - 4));
+  };
+  raf = requestAnimationFrame(run);
+  return () => { on2 = false; clearTimeout(t); cancelAnimationFrame(raf); };
+}
 
 function size() {
   const box = cur.el.getBoundingClientRect(), k = perf().scale;
@@ -122,36 +145,56 @@ function size() {
 function frame() {
   if (!cur) return;
   if (!cur.el.isConnected) { unmount(); return; }
-  const now = performance.now();
-  if (rate) clock += Math.min(0.1, (now - last) / 1000);
-  last = now;
-  main.draw(cur.style, cur.tint, clock, ...cur.size);
+  main.draw(cur.style, cur.tint, clock, ...cur.size, cur.colors);
+}
+// обои не замирают рывком, а плавно разгоняются и останавливаются (около секунды)
+function move(dt) {
+  if (!cur) return false;
+  const want = rate ? 1 : 0;
+  pace += (want - pace) * Math.min(1, dt * 4);
+  if (!want && pace < 0.03) { pace = 0; stopTick = null; return false; }
+  clock += dt * pace;
+  frame();
+  return !!cur;
 }
 function sync() {
-  if (!cur) { clearInterval(timer); timer = 0; rate = 0; return; }
+  if (!cur) { stopTick?.(); stopTick = null; rate = 0; pace = 0; return; }
   cur.size = size();
-  const fps = cur.motion && isActive() && !main.software && !matchMedia('(prefers-reduced-motion: reduce)').matches ? perf().fps : 0;
+  const fps = cur.motion && isActive() && !main.software ? perf().fps : 0; // «Движение» включил сам человек — настройка Windows его не отменяет
   if (fps !== rate) {
-    clearInterval(timer);
-    timer = fps ? setInterval(frame, 1000 / fps) : 0;
+    const was = rate;
     rate = fps;
-    last = performance.now();
+    stopTick?.();
+    // свернули окно или «Анимации» выключены — останавливаемся сразу
+    const soft = !fps && was && !document.hidden && perf().fps && cur.motion;
+    stopTick = fps || soft ? ticker(fps || was, move) : null;
+    if (!stopTick) pace = 0;
   }
-  if (!fps) frame();
+  if (!fps && !stopTick) frame();
 }
 const ro = new ResizeObserver(() => { if (cur) { cur.size = size(); if (!rate) frame(); } });
 
-export function mountLive(el, { style = 0, tint = '#ffffff', motion = true }) {
+export function mountLive(el, { style = 0, tint = '#ffffff', motion = true, colors = null }) {
   main ??= new Gl();
   if (!main.gl) { el.classList.add('wp-nogl'); return; }
   main.onrestore = sync;
   if (cur?.el !== el) { if (cur) ro.unobserve(cur.el); ro.observe(el); }
-  cur = { el, style: clampStyle(style), tint, motion: motion !== false };
+  cur = { el, style: clampStyle(style), tint, colors, motion: motion !== false };
   main.canvas.className = 'wp-gl';
   if (main.canvas.parentNode !== el) el.append(main.canvas);
   cur.size = size();
   frame();
   sync();
+}
+// нынешний кадр картинкой — под ним сменятся обои, а он плавно растворится
+export function snapshot() {
+  if (!cur || !main?.ok) return null;
+  frame();
+  const c = document.createElement('canvas');
+  c.width = main.canvas.width; c.height = main.canvas.height;
+  c.className = 'wp-gl';
+  c.getContext('2d').drawImage(main.canvas, 0, 0);
+  return c;
 }
 export function unmount() {
   if (!cur) return;
@@ -163,16 +206,42 @@ export function unmount() {
 onActive(sync);
 on('settings', ({ k }) => { if (k === 'perf') sync(); });
 export const liveRate = () => rate;
+// почему обои стоят на месте: пусто — движутся (или встанут только из-за неактивного окна)
+export function whyStill(w) {
+  if (!['style', 'live'].includes(w.type)) return '';
+  if (w.motion === false) return 'motion';
+  if (!perf().fps) return 'perf';
+  main ??= new Gl();
+  return !main.gl ? 'nogl' : main.software ? 'gpu' : '';
+}
 
 // ---------- неподвижные картинки для выбора стиля ----------
 let aux = null;
-export function thumb(style, tint, w = 220, h = 124) {
+export function thumb(style, tint, w = 220, h = 124, colors = null) {
   aux ??= new Gl();
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.className = 'wp-gl';
   // считаем крупнее и уменьшаем: тонкие линии «Рельефа» в маленьком размере пропали бы
   const k = w < 300 ? 3 : 1;
-  if (aux.draw(clampStyle(style), tint, 40, w * k, h * k)) { const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(aux.canvas, 0, 0, w, h); }
+  if (aux.draw(clampStyle(style), tint, 40, w * k, h * k, colors)) { const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(aux.canvas, 0, 0, w, h); }
   return c;
+}
+
+// живой образец в окне выбора: движется, пока окно открыто
+let demo = null;
+export function preview(el, { style = 0, tint = '#ffffff', motion = true, colors = null }) {
+  demo?.();
+  demo = null;
+  const c = thumb(style, tint, 580, 240, colors), g = c.getContext('2d');
+  el.append(c);
+  const fps = motion !== false && !aux.software && aux.ok ? Math.min(30, perf().fps) : 0;
+  if (!fps) return;
+  let at = 40;
+  demo = ticker(fps, (dt) => {
+    if (at > 40 && !c.isConnected) return false;
+    at += dt;
+    if (isActive() && aux.draw(clampStyle(style), tint, at, 580, 240, colors)) g.drawImage(aux.canvas, 0, 0);
+    return true;
+  });
 }

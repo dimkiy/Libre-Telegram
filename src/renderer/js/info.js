@@ -5,7 +5,7 @@ import { h, clear, toast, modal, fileUrl, minithumb, duration, size, formatted }
 import { td, state, on, emit, download, privateUserId, lastSeen, isChannel, userName, senderName, preview } from './state.js';
 import { avatar, badges } from './chats.js';
 import { isMuted } from './notify.js';
-import { icon } from './icons.js';
+import { icon, setIcon } from './icons.js';
 import { plural } from './chat.js';
 import { giftsSection, hex, sendGiftTo, profileGiftStickers } from './gifts.js';
 import { stickerView } from './sticker.js';
@@ -13,7 +13,9 @@ import { libreCard, libreProfile, forgetProfile } from './libreprofile.js';
 import { wallBlock, editStatus, STATUS, clanColor } from './social.js';
 import { coverColors } from './profcolors.js';
 import { isNight } from './look.js';
-import { player } from './player.js';
+import { player, trackFromMessage } from './player.js';
+import { voice } from './voice.js';
+import { slideIn, watchTabs } from './motion.js';
 import { walletCard, loadCard, cardSettings, openCardEditor } from './wallet.js';
 
 let panel = null;
@@ -344,7 +346,7 @@ const MEDIA_TABS = [
 function sharedMedia(chat) {
   const tabs = h('div', { class: 'info-tabs' });
   const grid = h('div', { class: 'info-media' });
-  let cur = MEDIA_TABS[0][0];
+  let cur = MEDIA_TABS[0][0], dir = 0;
   const load = async () => {
     tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === cur));
     clear(grid).append(h('div', { class: 'muted small info-more' }, 'Загрузка…'));
@@ -355,14 +357,57 @@ function sharedMedia(chat) {
     grid.className = 'info-media ' + (f === 'searchMessagesFilterPhotoAndVideo' ? 'tiles' : 'list');
     const msgs = r?.messages || [];
     if (!msgs.length) { grid.append(h('div', { class: 'muted small info-more' }, 'Пока ничего нет')); return; }
-    for (const m of msgs) grid.append(mediaItem(m, f));
+    for (const m of msgs) grid.append(mediaItem(m, f, msgs));
+    slideIn(grid, dir);
+    dir = 0;
+    more(f, msgs, r.next_from_message_id);
   };
-  tabs.append(...MEDIA_TABS.map(([f, label]) => h('button', { 'data-f': f, onclick: () => { cur = f; load(); } }, label)));
+  // остальное подгружается, когда докрутили до конца
+  const more = (f, msgs, next) => {
+    if (!next) return;
+    const end = h('div', { class: 'info-end' });
+    grid.append(end);
+    new IntersectionObserver(async (es, io) => {
+      if (!es.some((x) => x.isIntersecting)) return;
+      io.disconnect();
+      const r = await td({ _: 'searchChatMessages', chat_id: chat.id, topic_id: null, query: '', sender_id: null, from_message_id: next, offset: 0, limit: 60, filter: { _: f } }).catch(() => null);
+      if (f !== cur || !end.isConnected) return;
+      const fresh = (r?.messages || []).filter((m) => !msgs.some((x) => x.id === m.id));
+      msgs.push(...fresh);
+      end.replaceWith(...fresh.map((m) => mediaItem(m, f, msgs)));
+      if (fresh.length) more(f, msgs, r.next_from_message_id);
+    }, { rootMargin: '300px' }).observe(end);
+  };
+  tabs.append(...MEDIA_TABS.map(([f, label]) => h('button', { 'data-f': f, onclick: () => { if (cur === f) return; dir = MEDIA_TABS.findIndex((x) => x[0] === f) > MEDIA_TABS.findIndex((x) => x[0] === cur) ? 1 : -1; cur = f; load(); } }, label)));
+  watchTabs(tabs, null, '::after');
   load();
   return h('div', { class: 'info-group' }, tabs, grid);
 }
 
-function mediaItem(m, f) {
+// строка с музыкой или голосовым: кнопка играет прямо отсюда, щелчок по строке открывает сообщение
+function playRow(m, list, jump) {
+  const music = m.content._ === 'messageAudio';
+  const btn = h('span', { class: 'file-ic play-ic', role: 'button', title: 'Слушать' });
+  const on2 = () => (music ? player.current?.chatId === m.chat_id && player.current?.msgId === m.id && player.playing : voice.is(m) && voice.playing);
+  const draw = () => { if (btn.isConnected || !btn.firstChild) setIcon(btn, on2() ? 'pause' : 'play', 22); else { player.removeEventListener('state', draw); voice.removeEventListener('state', draw); } };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!music) { voice.toggle(m); return; }
+    if (player.current?.chatId === m.chat_id && player.current?.msgId === m.id) { player.toggle(); return; }
+    const q = list.filter((x) => x.content._ === 'messageAudio');
+    player.play(q.map(trackFromMessage), q.indexOf(m));
+  });
+  draw();
+  player.addEventListener('state', draw);
+  voice.addEventListener('state', draw);
+  const c = m.content, when = new Date(m.date * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return h('button', { class: 'info-row click file-row', onclick: jump }, btn, h('div', { class: 'grow' },
+    h('div', { class: 'f-title' }, music ? c.audio.title || c.audio.file_name || 'Без названия' : senderName(m.sender_id)),
+    h('div', { class: 'muted small' }, (music ? [c.audio.performer, duration(c.audio.duration)] : [duration(c.voice_note.duration), when]).filter(Boolean).join(' · '))),
+    !music && !c.is_listened ? h('i', { class: 'v-dot' }) : null);
+}
+
+function mediaItem(m, f, list) {
   const jump = () => { emit('jump-to-message', { chat_id: m.chat_id, id: m.id }); };
   const c = m.content;
   if (f === 'searchMessagesFilterPhotoAndVideo') {
@@ -383,12 +428,11 @@ function mediaItem(m, f) {
     if (file) download(file, 1).then((p) => { if (p) tile.style.backgroundImage = `url("${fileUrl(p)}")`; });
     return tile;
   }
+  if (c._ === 'messageAudio' || c._ === 'messageVoiceNote') return playRow(m, list, jump);
   let title2 = preview(m);
   let sub = senderName(m.sender_id) + ' · ' + new Date(m.date * 1000).toLocaleDateString('ru-RU');
   let ic = 'attach';
   if (c._ === 'messageDocument') { title2 = c.document.file_name || 'Файл'; sub = size(c.document.document.size) + ' · ' + sub; }
-  if (c._ === 'messageAudio') { title2 = [c.audio.performer, c.audio.title].filter(Boolean).join(' — ') || c.audio.file_name; sub = duration(c.audio.duration) + ' · ' + sub; ic = 'music'; }
-  if (c._ === 'messageVoiceNote') { title2 = 'Голосовое сообщение'; sub = duration(c.voice_note.duration) + ' · ' + sub; ic = 'mic'; }
   if (f === 'searchMessagesFilterUrl') {
     ic = 'link';
     const ft = c.text || c.caption;

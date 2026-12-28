@@ -20,7 +20,7 @@ export function openSplit(id) {
   const fresh = () => {
     splitId = id;
     grip ??= h('div', { id: 'split-grip', title: 'Потяните, чтобы изменить ширину', onmousedown: drag });
-    frame = h('iframe', { id: 'split', title: 'Второй чат', src: 'index.html?pane=' + id });
+    frame = h('iframe', { id: 'split', title: 'Второй чат', allow: 'microphone *; autoplay *', src: 'index.html?pane=' + id });
     app().append(grip, frame);
     document.body.classList.add('split');
     window.libre.set('ui.split', { id, ratio });
@@ -135,11 +135,38 @@ function dragStart(e) {
   if (!id) return;
   e.dataTransfer.setData('application/x-libre-chat', id);
   e.dataTransfer.effectAllowed = 'move';
-  if (innerWidth < 1000) return;
-  const zone = h('div', { id: 'split-zone' }, h('span', {}, 'Открыть рядом'));
-  setTimeout(() => document.getElementById('pane').append(zone), 0); // сразу менять страницу нельзя: Chromium отменит перетаскивание
-  zone.addEventListener('dragover', (ev) => { ev.preventDefault(); ev.stopPropagation(); zone.classList.add('on'); });
-  zone.addEventListener('dragleave', () => zone.classList.remove('on'));
-  zone.addEventListener('drop', (ev) => { ev.preventDefault(); ev.stopPropagation(); openSplit(Number(id)); });
-  addEventListener('dragend', () => zone.remove(), { once: true });
+  dropZone(Number(id));
+}
+
+// Подсказка «Открыть рядом» видна, только пока чат держат над перепиской. Одному dragend верить нельзя: если строка
+// чата за время перетаскивания перерисовалась, браузер его не пришлёт — подсказка осталась бы висеть.
+let endDrag = null;
+function dropZone(id) {
+  endDrag?.();
+  const pane = document.getElementById('pane');
+  let zone = null, timer = 0;
+  const hide = () => { clearTimeout(timer); zone?.remove(); zone = null; };
+  const over = (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(hide, 700); // пока чат держат, dragover приходит постоянно, даже без движения мыши
+    if (innerWidth < 1000 || !pane.contains(e.target) || document.getElementById('quick-tabs')?.contains(e.target)) { hide(); return; }
+    if (!zone) pane.append(zone = h('div', { id: 'split-zone' }, h('span', {}, icon('copy', 20), 'Отпустите здесь — чат откроется рядом')));
+    const r = pane.getBoundingClientRect(), on2 = e.clientX > r.left + r.width / 2;
+    zone.classList.toggle('on', on2);
+    if (on2) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+  };
+  const drop = (e) => {
+    const hit = zone?.classList.contains('on');
+    end();
+    if (hit) { e.preventDefault(); e.stopPropagation(); openSplit(id); }
+  };
+  const end = () => {
+    hide();
+    endDrag = null;
+    for (const [t, f] of evs) removeEventListener(t, f, true);
+  };
+  // мышь и клавиши во время перетаскивания молчат: их событие значит, что оно уже закончилось
+  const evs = [['dragover', over], ['drop', drop], ['dragend', end], ['mousemove', end], ['mousedown', end], ['keydown', end], ['blur', (e) => e.target === window && hide()]];
+  for (const [t, f] of evs) addEventListener(t, f, true);
+  endDrag = end;
 }

@@ -1,5 +1,5 @@
 // «Плагины»: все дополнительные функции Libre одним каталогом — поиск, отборы, закреплённые, темы из файла.
-// Это встроенные функции: чужой код Libre не загружает и не запускает.
+// Встроенные функции — здесь; сторонние плагины ставит сам человек кнопкой «+», они работают в песочнице (userplugins.js).
 import { h, clear, toast, modal } from './util.js';
 import { state, on, setSetting } from './state.js';
 import { icon } from './icons.js';
@@ -7,6 +7,8 @@ import { feat, glassOn } from './features.js';
 import { userThemes, installTheme, useTheme, removeTheme, exportTheme, loadThemes } from './usertheme.js';
 import { setGlobalWall, openWallpaperPicker } from './wallpaper.js';
 import { switchLibre, openPage } from './settings.js';
+import { watchTabs } from './motion.js';
+import { plugins, pluginState, installPlugin, togglePlugin, removePlugin, allowText, openAndroid } from './userplugins.js';
 
 const CATS = [['look', 'Оформление'], ['chats', 'Чаты'], ['music', 'Музыка'], ['privacy', 'Приватность'], ['net', 'Сеть'], ['speed', 'Оптимизация']];
 // [настройка, название, описание, раздел, иконка, страница с параметрами]
@@ -26,7 +28,8 @@ const LIST = [
   ['keepHistory', 'История правок', 'Прежние версии изменённых сообщений', 'chats', 'history'],
   ['hideAds', 'Без рекламы', 'Спонсорские сообщения не загружаются', 'chats', 'close'],
   ['chatSounds', 'Звуки чата', 'При отправке и в открытом чате', 'chats', 'bell'],
-  ['island', 'Музыкальный остров', 'Трек и строка песни в шапке чата', 'music', 'music'],
+  ['mediaStrip', 'Полоса медиа', 'Музыка под шапкой чата, как на телефоне', 'music', 'queue'],
+  ['island', 'Музыкальный остров', 'Трек в шапке чата вместо полосы медиа', 'music', 'music'],
   ['chatLyrics', 'Текст на фоне', 'Слова песни позади сообщений, в такт', 'music', 'mic'],
   ['ambient', 'Подсветка Ambient', 'Окно подсвечено цветом обложки', 'music', 'palette'],
   ['lyricsOnline', 'Тексты из сети', 'Сервер Libre и lrclib.net', 'music', 'download'],
@@ -52,11 +55,13 @@ const isOn = (k) => (state.settings[k] === undefined || state.settings[k] === nu
 let filter = 'all', cat = '', query = '', view = 'grid', pins = [], sort = 'cat';
 let redraw = null;
 on('settings', () => redraw?.());
+on('plugins-changed', () => redraw?.());
 
 export async function pagePlugins(box) {
   pins = (await window.libre.get('ui.pluginPins')) || [];
   await loadThemes();
   const side = h('nav', { class: 'pg-side', 'aria-label': 'Отборы' });
+  watchTabs(side);
   const list = h('div', { class: 'pg-list' });
   const search = h('input', { type: 'text', placeholder: 'Найти плагин', value: query, spellcheck: 'false' });
   search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); draw(); });
@@ -64,11 +69,29 @@ export async function pagePlugins(box) {
   order.addEventListener('change', () => { sort = order.value; draw(); });
   const mode = h('button', { class: 'icon-btn', title: 'Сетка или список', onclick: () => { view = view === 'grid' ? 'list' : 'grid'; draw(); } }, icon('queue'));
   box.append(h('div', { class: 'pg' }, side, h('div', { class: 'pg-main' },
-    h('div', { class: 'pg-top' }, h('label', { class: 'libre-search' }, icon('search', 20), search), order, mode, h('button', { class: 'btn primary', onclick: install }, 'Установить тему')), list)));
+    h('div', { class: 'pg-top' }, h('label', { class: 'libre-search' }, icon('search', 20), search), order, mode, h('button', { class: 'btn primary pg-add', title: 'Добавить свой плагин или тему', onclick: add }, icon('add', 20), 'Добавить')), list)));
 
-  async function install() {
+  // «+»: поставить готовое или начать своё
+  function add() {
+    const row = (ic, name, sub, fn) => h('button', { type: 'button', class: 'pl-way', onclick: () => { document.querySelector('.modal-back')?.remove(); fn(); } }, h('span', { class: 'pg-ic pg-look' }, icon(ic, 22)), h('span', {}, h('b', {}, name), h('i', {}, sub)));
+    modal({ title: 'Добавить в Libre', cancel: null, ok: 'Закрыть', body: h('div', { class: 'pl-ways' },
+      row('download', 'Установить из файла', 'Плагин или тема, которые вам прислали. Плагины с телефона тоже подходят', async () => {
+        try {
+          const f = await window.libre.plugins.pick();
+          if (!f) return;
+          if (f.theme) { install(f.text); return; }
+          const p = await installPlugin(f.text);
+          if (p) { filter = 'mine'; draw(); toast(`Плагин «${p.name}» работает`); }
+        } catch (e) { toast(e.message, 'bad'); }
+      }),
+      row('edit', 'Сделать свой плагин', 'Libre сохранит рабочую заготовку с подсказками: её можно править в Блокноте', async () => {
+        try { if (await window.libre.plugins.example()) toast('Заготовка сохранена. Поправьте её и установите через «Добавить»'); } catch (e) { toast(e.message, 'bad'); }
+      }),
+      row('palette', 'Сохранить моё оформление темой', 'Цвета и обои одним файлом, чтобы поделиться', () => { filter = 'themes'; draw(); list.querySelector('.pg-foot .btn')?.click(); })) });
+  }
+  async function install(text) {
     try {
-      const t = await installTheme();
+      const t = await installTheme(text);
       if (!t) return;
       filter = 'themes';
       draw();
@@ -96,6 +119,20 @@ export async function pagePlugins(box) {
         h('button', { class: 'icon-btn' + (pinned ? ' on' : ''), title: pinned ? 'Открепить' : 'Закрепить', onclick: () => { pins = pinned ? pins.filter((x) => x !== k) : [...pins, k]; window.libre.set('ui.pluginPins', pins); draw(); } }, icon('pin', 18)),
         h('label', { class: 'switch' }, cb, h('span'))));
   };
+  const mineCard = (p) => {
+    const st = pluginState(p.id);
+    const cb = h('input', { type: 'checkbox', checked: st.on, 'aria-label': p.name });
+    cb.addEventListener('change', () => togglePlugin(p, cb.checked));
+    return h('div', { class: 'pg-card' + (st.on ? ' on' : ''), 'data-plugin': p.id },
+      h('span', { class: 'pg-ic pl-ic' }, p.icon || '🧩'),
+      h('div', { class: 'pg-text' }, h('b', {}, p.name), h('span', {}, p.about || 'Без описания'), h('span', { class: 'pl-meta' }, [p.author, p.version, ...p.allow.map((a) => allowText(a)[0])].filter(Boolean).join(' · ')),
+        st.error ? h('span', { class: 'pl-err' }, st.error) : null),
+      h('div', { class: 'pg-act' },
+        p.kind === 'android' && st.on ? h('button', { class: 'btn small primary', onclick: () => openAndroid(p) }, 'Открыть') : null,
+        h('button', { class: 'icon-btn', title: 'Показать файл', onclick: () => window.libre.plugins.show(p.id) }, icon('folder', 18)),
+        h('button', { class: 'icon-btn', title: 'Удалить плагин', onclick: async () => { if (await modal({ title: `Удалить плагин «${p.name}»?`, text: 'Его настройки тоже удалятся. Исходный файл, из которого вы его ставили, останется.', ok: 'Удалить', danger: true })) removePlugin(p).catch((e) => toast(e.message, 'bad')); } }, icon('delete', 18)),
+        h('label', { class: 'switch' }, cb, h('span'))));
+  };
   const themeCard = (t) => {
     const on2 = state.settings.userTheme === t.id && !glassOn();
     const dots = ['window', 'wallpaper', 'in', 'out', 'libre'].map((k) => t.colors[k]).filter(Boolean);
@@ -112,9 +149,15 @@ export async function pagePlugins(box) {
     const top = list.scrollTop;
     const nOn = LIST.filter(([k]) => isOn(k)).length;
     const item = (id, label, n, ic) => h('button', { class: 'pg-tab' + (filter === id ? ' on' : ''), onclick: () => { filter = id; cat = ''; draw(); } }, icon(ic, 20), h('span', {}, label), h('b', {}, String(n)));
-    clear(side).append(h('div', { class: 'pg-h' }, 'Каталог'), item('all', 'Все', LIST.length, 'select'), item('on', 'Включённые', nOn, 'check'), item('off', 'Выключенные', LIST.length - nOn, 'close'), item('pin', 'Закреплённые', pins.length, 'pin'), item('themes', 'Темы', userThemes().length, 'palette'),
-      h('div', { class: 'pg-h' }, 'Разделы'), ...CATS.map(([id, label]) => h('button', { class: 'pg-tab' + (cat === id ? ' on' : ''), onclick: () => { cat = cat === id ? '' : id; if (filter === 'themes') filter = 'all'; draw(); } }, h('span', {}, label), h('b', {}, String(LIST.filter((x) => x[3] === id).length)))));
+    clear(side).append(h('div', { class: 'pg-h' }, 'Каталог'), item('all', 'Все', LIST.length, 'select'), item('on', 'Включённые', nOn, 'check'), item('off', 'Выключенные', LIST.length - nOn, 'close'), item('pin', 'Закреплённые', pins.length, 'pin'), item('mine', 'Мои плагины', plugins().length, 'add'), item('themes', 'Темы', userThemes().length, 'palette'),
+      h('div', { class: 'pg-h' }, 'Разделы'), ...CATS.map(([id, label]) => h('button', { class: 'pg-tab' + (cat === id ? ' on' : ''), onclick: () => { cat = cat === id ? '' : id; if (filter === 'themes' || filter === 'mine') filter = 'all'; draw(); } }, h('span', {}, label), h('b', {}, String(LIST.filter((x) => x[3] === id).length)))));
     list.className = 'pg-list ' + view;
+    if (filter === 'mine') {
+      const mine = plugins().filter((x) => (x.name + ' ' + x.about).toLowerCase().includes(query));
+      clear(list).append(...(mine.length ? mine.map(mineCard) : [h('div', { class: 'pg-none' }, h('p', {}, query ? 'Ничего не нашлось' : 'Здесь появятся плагины, которые вы добавите сами'), query ? null : h('button', { class: 'btn primary', onclick: add }, 'Добавить плагин'))]));
+      list.scrollTop = top;
+      return;
+    }
     if (filter === 'themes') {
       const t = userThemes().filter((x) => x.name.toLowerCase().includes(query));
       clear(list).append(...(t.length ? t.map(themeCard) : [h('div', { class: 'pg-none' }, 'Тем пока нет. Сохраните своё оформление в файл, поправьте цвета и установите — или возьмите готовую у друга.')]),

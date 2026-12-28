@@ -28,21 +28,28 @@ import { userName } from './state.js';
 import { PANE, EMBEDDED } from './features.js';
 import { initPane, openPaneChat } from './pane.js';
 import { initIsland } from './island.js';
+import { initMediaBar } from './mediabar.js';
+import { initPlugins } from './userplugins.js';
 import { initSideRail } from './siderail.js';
 import { initSplit } from './split.js';
 import { loadThemes } from './usertheme.js';
 import { player } from './player.js';
+import { initMotion, slideIn } from './motion.js';
+import { initHints, glassNotice } from './hints.js';
 
 const $ = (id) => document.getElementById(id);
 let view = 'chats';
 let ready = false;
 
+const VIEWS = ['chats', 'music', 'social', 'settings'];
 function setView(v) {
+  const from = view;
   view = v;
   document.body.classList.toggle('on-libre', v !== 'chats');
   document.querySelectorAll('#rail [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   closeDrawer();
-  for (const name of ['chats', 'music', 'social', 'settings']) $('view-' + name).hidden = name !== v;
+  for (const name of VIEWS) $('view-' + name).hidden = name !== v;
+  if (from !== v) slideIn($('view-' + v), Math.sign(VIEWS.indexOf(v) - VIEWS.indexOf(from)));
   if (v === 'music') refreshMusic();
   if (v === 'settings') renderSettings();
 }
@@ -85,6 +92,7 @@ async function onAuth(st) {
     if (PANE) { emit('ready', state.me); openPaneChat(); return; }
     loadList({ _: 'chatListMain' });
     emit('ready', state.me);
+    setTimeout(() => glassNotice().catch(() => {}), 1200);
   }
   if (st._ === 'authorizationStateClosed' || st._ === 'authorizationStateLoggingOut') {
     ready = false;
@@ -155,8 +163,12 @@ async function main() {
   initComments();
   initWallpaper();
   initIsland();
+  initMediaBar();
+  initPlugins();
   initSideRail();
   initSplit();
+  initMotion();
+  initHints();
   // окна чатов просят включить трек или открыть раздел здесь
   window.libre.onRelay(({ type, detail }) => {
     if (type === 'play') { const t = detail.queue?.[detail.index]; if (t && player.current?.chatId === t.chatId && player.current?.msgId === t.msgId) player.toggle(); else player.play(detail.queue || [], detail.index); }
@@ -216,6 +228,7 @@ async function connect() {
 // вторая половина экрана или отдельное окно: только переписка и профиль
 async function startPane() {
   initPane();
+  initMotion();
   initChat();
   initEmoji();
   initMentions();

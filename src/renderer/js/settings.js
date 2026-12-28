@@ -14,6 +14,8 @@ import { walletPage, starsText } from './wallet.js';
 import { pagePlugins } from './plugins.js';
 import { pageOptimize } from './optimize.js';
 import { feat, glassOn } from './features.js';
+import { slideIn } from './motion.js';
+import { pageHelp } from './hints.js';
 import { STYLES } from './livewall.js';
 import { THEMES, ACCENTS, BUBBLES, FONTS, look, setLook, setTheme, DEFAULT_LOOK, APP_ICONS, applyAppIcon } from './look.js';
 
@@ -61,7 +63,7 @@ const LIBRE_HINTS = {
 export function initSettings() {
   on('user', (u) => { if (u.id === state.me?.id && !$('view-settings').hidden && !stack.length) renderSettings(); });
   on('settings-open', (page) => {
-    const pages = { plugins: ['Плагины', pagePlugins], optimize: ['Оптимизация', pageOptimize], account: ['Мой аккаунт', pageAccount], gifts: ['Подарки и NFT', pageGifts], premium: ['Возможности Premium', pagePremium], translate: ['Перевод', pageTranslate], wallet: ['Кошелёк', walletPage], look: ['Интерфейс', pageLook], cloud: ['Libre Cloud', pageCloud], proxy: ['Сеть и прокси', pageProxy] };
+    const pages = { help: ['Помощь и проверка', pageHelp], plugins: ['Плагины', pagePlugins], optimize: ['Оптимизация', pageOptimize], account: ['Мой аккаунт', pageAccount], gifts: ['Подарки и NFT', pageGifts], premium: ['Возможности Premium', pagePremium], translate: ['Перевод', pageTranslate], wallet: ['Кошелёк', walletPage], look: ['Интерфейс', pageLook], cloud: ['Libre Cloud', pageCloud], proxy: ['Сеть и прокси', pageProxy] };
     const pg = pages[page];
     if (!pg) return;
     if (page !== keepStack) stack.length = 0;
@@ -86,11 +88,13 @@ function setHead(title) {
 function open(title, render) {
   stack.push({ title, render });
   draw();
+  slideIn($('settings-body').firstElementChild, 1);
 }
 
 function back() {
   stack.pop();
   draw();
+  slideIn($('settings-body').firstElementChild, -1);
 }
 
 let drawSeq = 0;
@@ -183,7 +187,7 @@ async function renderMain(box) {
     group(
       cell('sAccount', 'blue', 'Мой аккаунт', 'Имя, о себе, имя пользователя', null, () => open('Мой аккаунт', pageAccount)),
       cell('sPrivacy', 'purple', 'Настройки Libre', 'Плеер, приватность, темы', null, () => open('Libre', pageLibre)),
-      cell('sFeatures', 'deep', 'Плагины', 'Каталог функций и темы из файла', null, () => open('Плагины', pagePlugins)),
+      cell('sFeatures', 'deep', 'Плагины', 'Каталог функций, свои плагины и темы', null, () => open('Плагины', pagePlugins)),
       cell('sMusic', 'red', 'Моя музыка', null, null, () => emit('view', 'music'))),
     group(
       cell('sChat', 'orange', 'Оформление', 'Тема, фон, размер текста', null, () => open('Оформление', pageAppearance)),
@@ -204,7 +208,9 @@ async function renderMain(box) {
       cell('link', 'blue', 'Синхронизация: Telegram и Libre Cloud', null, null, () => open('Синхронизация', pageCloud)),
       cell('download', 'green', 'Перенос с телефона', null, null, () => importFromPhone()),
       cell('sProxy', 'cyan', 'Сеть и прокси', null, null, () => open('Сеть и прокси', pageProxy))),
-    group(cell('logout', 'red', 'Выйти', null, null, logout)));
+    group(
+      cell('info', 'blue', 'Помощь и проверка', 'Что-то не так? Libre найдёт причину и исправит', null, () => open('Помощь и проверка', pageHelp)),
+      cell('logout', 'red', 'Выйти', null, null, logout)));
   const seq = drawSeq;
   const info = await window.libre.info();
   if (seq !== drawSeq) return; // пока ждали, открыли другую страницу
@@ -554,7 +560,7 @@ function libreLinks(id) {
     music: [['Моя музыка', 'Плейлисты и любимые треки', () => emit('view', 'music')]],
     other: [
       ['Перевод без Premium', 'Перевод чатов через Google или Яндекс', go('Перевод', pageTranslate)],
-      ['Плагины', 'Каталог функций и темы из файла', go('Плагины', pagePlugins)],
+      ['Плагины', 'Каталог функций, свои плагины и темы', go('Плагины', pagePlugins)],
       ['Оптимизация', 'Нагрузка, профили производительности, предел памяти', go('Оптимизация', pageOptimize)],
       ['Сеть и прокси', 'WebSocket, MTProto, VPN, Tor и ускорение загрузки', go('Сеть и прокси', pageProxy)]],
     device: [
@@ -738,7 +744,8 @@ function pageLook(box) {
     title('Как в «Стекле»'),
     group(auto('sideRail', 'Боковая полоса', 'Значки разделов слева от списка чатов вместо нижней панели'),
       auto('rowBanners', 'Баннеры в списке чатов', 'Цвет профиля Telegram и баннер Libre на строке чата'),
-      auto('island', 'Музыкальный остров', 'Трек и строка песни в шапке чата'),
+      settingToggle('mediaStrip', 'Полоса медиа', 'Музыка под шапкой чата, как в Libre на телефоне. Выключите — трек будет в «острове»'),
+      auto('island', 'Музыкальный остров', 'Трек и строка песни в шапке чата, когда полоса медиа выключена'),
       auto('chatLyrics', 'Текст песни на фоне', 'Слова позади сообщений, в такт музыке'),
       auto('ambient', 'Подсветка Ambient', 'Окно подсвечено цветом обложки трека'),
       settingToggle('quickTabs', 'Быстрые вкладки', 'Нужные чаты под перепиской. Чат можно перетащить из списка'),

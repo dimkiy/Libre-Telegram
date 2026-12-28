@@ -49,8 +49,8 @@ export function applyUserTheme() {
 export async function loadThemes() { themes = (await window.libre.get('ui.themes')) || []; }
 const save = () => window.libre.set('ui.themes', themes);
 
-export async function installTheme() {
-  const text = await window.libre.theme.load();
+export async function installTheme(given = null) {
+  const text = given ?? await window.libre.theme.load();
   if (!text) return null;
   const t = parseTheme(text);
   const same = themes.findIndex((x) => x.name === t.name && x.author === t.author);

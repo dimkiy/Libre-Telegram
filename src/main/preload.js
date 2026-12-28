@@ -73,6 +73,7 @@ if (location.protocol === 'file:' && /\/renderer\/index\.html$/.test(location.pa
   pickFiles: (o) => call('file:pick', o),
   tempFile: (bytes, ext) => call('file:temp', bytes, ext),
   showFile: (p) => call('file:show', p),
+  previewFiles: (paths) => call('file:preview', paths),
   stripExif: (p) => call('file:stripExif', p),
   wallImport: (p) => call('wall:import', p),
   wallRemove: (p) => call('wall:remove', p),
@@ -90,6 +91,10 @@ if (location.protocol === 'file:' && /\/renderer\/index\.html$/.test(location.pa
   relaunch: () => call('app:relaunch'),
   perf: { stats: () => call('perf:stats'), clean: () => call('perf:clean') },
   net: { status: () => call('net:status'), force: (kind) => call('net:force', kind) },
+  plugins: {
+    list: () => call('plugins:list'), parse: (t) => call('plugins:parse', t), install: (t) => call('plugins:install', t), remove: (id) => call('plugins:remove', id),
+    show: (id) => call('plugins:show', id), pick: () => call('plugins:pick'), read: (p) => call('plugins:read', p), example: () => call('plugins:example'), fetch: (id, u, o) => call('plugins:fetch', id, u, o),
+  },
   theme: { load: () => call('theme:load'), save: (name, text) => call('theme:save', name, text) },
   openPaneWindow: (id) => call('pane:window', id),
   relay: (type, detail) => call('relay', type, detail),

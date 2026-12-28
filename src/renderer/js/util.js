@@ -106,12 +106,58 @@ export function debounce(fn, ms) {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
-export function toast(text, kind = '') {
+// Ответы Telegram приходят по-английски и кодами — переводим и сразу говорим, что делать.
+const secs = (n) => (n < 60 ? `${n} с` : n < 3600 ? `${Math.ceil(n / 60)} мин` : `${Math.ceil(n / 3600)} ч`);
+const ERRORS = [
+  [/(?:Too Many Requests: retry after |FLOOD_WAIT_|FLOOD_PREMIUM_WAIT_)(\d+)/i, (m) => `Telegram просит подождать ${secs(+m[1])}, потом повторите`],
+  [/SLOWMODE_WAIT_(\d+)/, (m) => `В группе медленный режим: следующее сообщение — через ${secs(+m[1])}`],
+  [/PEER_FLOOD/, 'Telegram временно ограничил сообщения незнакомым людям. Подробности — в @SpamBot'],
+  [/CHAT_WRITE_FORBIDDEN|have no (?:write access|rights to send)|not enough rights to send|CHAT_RESTRICTED|CHAT_SEND_\w+_FORBIDDEN/i, 'В этом чате вам нельзя такое отправлять: так решил владелец'],
+  [/PRIVACY_PREMIUM_REQUIRED|PREMIUM_ACCOUNT_REQUIRED|Premium required/i, 'Для этого нужен Telegram Premium'],
+  [/USER_PRIVACY_RESTRICTED|PRIVACY/, 'Собеседник запретил это в своих настройках конфиденциальности'],
+  [/USER_IS_BLOCKED|YOU_BLOCKED_USER/, 'Кто-то из вас заблокировал другого — сообщение не дойдёт'],
+  [/CHAT_ADMIN_REQUIRED|not enough rights|RIGHT_FORBIDDEN/i, 'Нужны права администратора'],
+  [/CHANNEL_PRIVATE|INVITE_HASH_(?:EXPIRED|INVALID)/, 'Чат закрыт, или ссылка на него больше не работает'],
+  [/USERNAME_NOT_OCCUPIED|USERNAME_INVALID/, 'Такого имени в Telegram нет — проверьте написание'],
+  [/USERS_TOO_MUCH|CHANNELS_TOO_MUCH/, 'Достигнут предел Telegram: слишком много участников или чатов'],
+  [/MESSAGE_NOT_MODIFIED/, 'Сообщение не изменилось'],
+  [/MESSAGE_EDIT_TIME_EXPIRED/, 'Это сообщение уже нельзя изменить: прошло больше 48 часов'],
+  [/MESSAGE_ID_INVALID|Message not found/i, 'Сообщение уже удалено'],
+  [/message is too long|MESSAGE_TOO_LONG|caption is too long|MEDIA_CAPTION_TOO_LONG/i, 'Текст слишком длинный — разделите его на несколько сообщений'],
+  [/REACTION_INVALID|REACTIONS_TOO_MANY/, 'В этом чате такую реакцию поставить нельзя'],
+  [/PHOTO_INVALID_DIMENSIONS|PHOTO_SAVE_FILE_INVALID|IMAGE_PROCESS_FAILED|Wrong file type/i, 'Telegram не принял картинку. Отправьте её «Без сжатия (файлом)»'],
+  [/file is too big|FILE_PARTS_INVALID|FILE_TOO_LARGE/i, 'Файл слишком большой: без Premium можно до 2 ГБ'],
+  [/File is empty/i, 'Файл пустой'],
+  [/AUTH_KEY_UNREGISTERED|SESSION_REVOKED|Unauthorized/i, 'Вход в аккаунт завершён на другом устройстве — войдите снова'],
+  [/Connection (?:closed|refused|reset|timed? ?out)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNRE|ERR_INTERNET|ERR_NAME|fetch failed|Failed to fetch/i, 'Нет связи. Проверьте интернет или откройте Настройки → «Помощь и проверка»'],
+  [/ENOSPC/, 'На диске закончилось место'],
+  [/EACCES|EPERM|EBUSY/, 'Файл занят другой программой или закрыт для записи'],
+  [/ENOENT/, 'Файл не найден: его переместили или удалили'],
+];
+export function human(text) {
+  const s = String(text ?? '');
+  for (const [re, out] of ERRORS) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const say = typeof out === 'function' ? out(m) : out;
+    const lead = /^([^:]*[а-яё][^:]*):\s/i.exec(s); // «Перевод не удался: …»
+    return lead ? lead[1] + '. ' + say : say;
+  }
+  // незнакомый код оставляем: по нему можно найти причину
+  return /^[A-Z0-9_ ]{6,}$/.test(s) ? 'Telegram не разрешил это действие. Код: ' + s : s;
+}
+
+// action: {label, run} — кнопка «исправить» прямо в сообщении
+export function toast(text, kind = '', action = null) {
   const box = document.getElementById('toasts');
-  const t = h('div', { class: 'toast ' + kind }, text);
+  const say = kind === 'bad' ? human(text) : text;
+  for (const old of box.children) if (old.dataset.text === say) old.remove(); // одинаковые не копятся столбиком
+  const t = h('div', { class: 'toast ' + kind, role: kind === 'bad' ? 'alert' : 'status', 'data-text': say }, say,
+    action ? h('button', { class: 'toast-act', onclick: () => { t.remove(); action.run(); } }, action.label) : null);
   box.append(t);
-  setTimeout(() => t.classList.add('out'), 3200);
-  setTimeout(() => t.remove(), 3600);
+  const life = action ? 8000 : Math.max(3200, Math.min(8000, String(say).length * 65)); // длинное успеть прочитать
+  setTimeout(() => t.classList.add('out'), life);
+  setTimeout(() => t.remove(), life + 400);
 }
 
 // Модальное окно. fields: [{name, label, type, value, placeholder}]

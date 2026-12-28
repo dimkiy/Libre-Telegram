@@ -2,6 +2,7 @@
 // Держит клиент TDLib, применяет функции приватности Libre (невидимка, антиудаление,
 // история правок, «всегда в сети») и передаёт события в окно.
 
+const { Readable } = require('stream');
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net, nativeImage, screen, session } = require('electron');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const path = require('node:path');
@@ -49,6 +50,7 @@ const DEFAULT_SETTINGS = {
   notifyFlash: true,      // мигать значком на панели задач
   stories: true,          // истории над списком чатов
   storiesMuted: false,
+  mediaStrip: true,       // полоса медиа под шапкой чата (PrizmaMiniPlayer)
   animatedEmoji: true,    // анимированные эмодзи Telegram
   gpu: true,              // аппаратное ускорение (выкл. — меньше памяти)
   appIcon: 'classic',     // PrizmaAppIcon: цвет иконки в панели задач
@@ -70,7 +72,7 @@ const DEFAULT_SETTINGS = {
   cloudSync: true,        // сохранять настройки в Libre Cloud
   // свой интерфейс
   look: { accent: '', outBubble: '', radius: 17, density: 'normal', avatars: 'round', font: 'Roboto', listWidth: 360, bubbleTails: true, animations: true },
-  glass: false,           // «Стекло»: обои на всё окно, полупрозрачные панели
+  glass: true,            // «Стекло»: обои на всё окно, полупрозрачные панели (вид по умолчанию)
   // null — включается вместе со «Стеклом»; true/false — выбор человека
   sideRail: null, island: null, chatLyrics: null, ambient: null, rowBanners: null,
   userTheme: '',          // своя тема из файла (ui.themes)
@@ -97,6 +99,18 @@ const store = new Store(path.join(DATA, 'libre.json'), {
   pin: null,     // PIN архива: { salt, hash }
   bioBackup: null,
 });
+
+// «Стекло» стало видом по умолчанию. Прежняя версия записывала в файл и значения по умолчанию, поэтому «выключено»
+// там не всегда выбор человека: включаем один раз, а окно предложит вернуть прежний вид. Своя тема важнее — её не трогаем.
+if (!store.get('ui.glassDefault')) {
+  let old = null;
+  try { old = JSON.parse(fs.readFileSync(path.join(DATA, 'libre.json'), 'utf8')).settings; } catch { /* первый запуск */ }
+  if (old && !old.glass) {
+    store.set('settings.glass', !old.userTheme);
+    if (!old.userTheme) store.set('ui.wasClassic', true);
+  }
+  store.set('ui.glassDefault', true);
+}
 
 let win = null;
 let client = null;
@@ -175,7 +189,7 @@ migrateLegacy();
 // Одна копия на аккаунт (/v1/backup) общая с телефоном: телефонную часть (files) не трогаем,
 // свою кладём рядом в поле desktop — Android-версия его не читает и не стирает свои настройки.
 const zlib = require('node:zlib');
-const SKIP_UI = new Set(['split', 'giftCards', 'giftsRx', 'cloudConnected']);
+const SKIP_UI = new Set(['split', 'giftCards', 'giftsRx', 'cloudConnected', 'tips', 'glassDefault', 'glassNotice', 'wasClassic', 'plugins']);
 async function cloudRoot() {
   try {
     return JSON.parse(zlib.gunzipSync(await cloud.raw('/v1/backup')).toString('utf8'));
@@ -684,6 +698,7 @@ async function invoke(req, from = '') {
 const RENDERER_KEYS = /^(settings|music|ui)(\.|$)/;
 
 // с нашими функциями говорит только наша страница
+const plugins = require('./plugins').createPlugins(path.join(DATA, 'plugins'), (u, o) => net.fetch(u, o));
 const pagePath = (u) => { try { return fileURLToPath(String(u).split(/[?#]/)[0]).toLowerCase(); } catch { return ''; } };
 const INDEX_PATH = path.join(__dirname, '..', 'renderer', 'index.html').toLowerCase();
 const ours = (e) => pagePath(e.senderFrame?.url) === INDEX_PATH;
@@ -741,7 +756,7 @@ handle('store:set', (e, k, v) => {
   if (/^settings\.(wsProxy|autoMtproto)$/.test(k)) netBoost.tick();
   if (/^settings\.ram/.test(k)) ramGuard.sync();
   if (frames().length > 1) broadcast('libre:stored', { k, v }, e.senderFrame);
-  if (!/^(ui\.(giftCards|giftsRx|cloudSavedAt|cloudConnected)|music\.recent|music\.bioBackup)/.test(k)) { syncSoon(); tgSoon(); }
+  if (!/^(ui\.(giftCards|giftsRx|cloudSavedAt|cloudConnected|plugins)|music\.recent|music\.bioBackup)/.test(k)) { syncSoon(); tgSoon(); }
   return true;
 }, true);
 
@@ -938,6 +953,34 @@ handle('theme:save', async (e, name, text) => {
   return r.filePath;
 }, true);
 
+// сторонние плагины
+handle('plugins:list', () => plugins.list());
+handle('plugins:parse', (text) => plugins.parse(text));
+handle('plugins:install', (text) => plugins.install(text));
+handle('plugins:remove', (id) => plugins.remove(id));
+handle('plugins:show', (id) => shell.showItemInFolder(plugins.path(id)));
+handle('plugins:fetch', (id, url, opt) => {
+  if (!store.get('ui.plugins')?.[id]?.on) throw new Error('плагин выключен');
+  return plugins.fetch(id, url, opt);
+});
+const { looksLike } = require('./android-plugin');
+const pluginFile = (p) => { const text = fs.readFileSync(p, 'utf8'); return { theme: !/\.(js|txt)$/i.test(p) && !looksLike(text), text }; };
+handle('plugins:pick', async (e) => {
+  const r = await dialog.showOpenDialog(winOf(e), { title: 'Плагин или тема Libre', properties: ['openFile'], filters: [{ name: 'Плагины и темы Libre', extensions: ['js', 'json', 'txt', 'libretheme'] }] });
+  if (r.canceled) return null;
+  if (fs.statSync(r.filePaths[0]).size > 512 * 1024) throw new Error('Файл слишком большой: можно до 512 КБ');
+  return pluginFile(r.filePaths[0]);
+}, true);
+// плагин или тема, присланные в чат
+handle('plugins:read', (p) => { if (!insideData(p) || fs.statSync(p).size > 512 * 1024) throw new Error('нет доступа'); return pluginFile(p); });
+handle('plugins:example', async (e) => {
+  const r = await dialog.showSaveDialog(winOf(e), { title: 'Куда сохранить заготовку плагина', defaultPath: path.join(app.getPath('documents'), 'мой.plugin.js'), filters: [{ name: 'Плагин Libre', extensions: ['js'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.copyFileSync(path.join(__dirname, '..', 'plugin-host', 'example.plugin.js'), r.filePath);
+  shell.showItemInFolder(r.filePath);
+  return r.filePath;
+}, true);
+
 handle('perf:stats', () => ramGuard.stats());
 handle('perf:clean', async () => { const a = ramGuard.stats().mem; await freeMemory(); return a; });
 handle('net:status', () => netBoost.status());
@@ -980,6 +1023,17 @@ handle('file:temp', (bytes, ext) => {
   fs.writeFileSync(file, Buffer.from(bytes));
   return file;
 });
+// Файлы, которые человек собрался отправить: окну разрешаем показать именно их — картинки и видео, больше ничего.
+const previewed = new Set();
+handle('file:preview', (paths) => paths.slice(0, 200).map((raw) => {
+  const p = path.resolve(String(raw));
+  let size = 0;
+  try { const st = fs.statSync(p); if (!st.isFile()) return { path: raw, error: 'Это папка — её отправить нельзя' }; size = st.size; } catch { return { path: raw, error: 'Файл не найден' }; }
+  const show = /\.(jpe?g|png|webp|gif|bmp|mp4|mov|webm|mkv)$/i.test(p);
+  if (show) previewed.add(p);
+  if (previewed.size > 500) previewed.delete(previewed.values().next().value);
+  return { path: raw, size, show };
+}));
 handle('file:show', (p) => shell.showItemInFolder(p));
 // Фон чатов (PrizmaChatWallpaper): копия картинки или видео в папке данных Libre.
 const WALL_EXT = /\.(jpe?g|png|webp|gif|bmp|mp4|webm|mov)$/i;
@@ -1232,7 +1286,7 @@ function guardPage(w) {
   });
   w.webContents.on('will-navigate', (e) => e.preventDefault());
   // в рамке может открыться только наша страница
-  w.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !(pagePath(e.url) === INDEX_PATH && e.url.includes('?pane='))) e.preventDefault(); });
+  w.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && e.url !== 'libreplugin://host/index.html' && !(pagePath(e.url) === INDEX_PATH && e.url.includes('?pane='))) e.preventDefault(); });
 }
 function onBlur() {
   if (BrowserWindow.getFocusedWindow() && BrowserWindow.getFocusedWindow() !== toastWin) return; // перешли в другое окно Libre
@@ -1298,14 +1352,31 @@ try {
 } catch { if (process.env.LIBRE_NO_GPU) app.disableHardwareAcceleration(); }
 
 protocol.registerSchemesAsPrivileged([
+  { scheme: 'libreplugin', privileges: { standard: true, secure: true } },
   { scheme: 'tgfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
 
 function serveFiles() {
+  // песочница плагинов: одна и та же пустая страница; из неё нельзя ничего загрузить или отправить
+  protocol.handle('libreplugin', (req) => {
+    const u = new URL(req.url), f = { '/index.html': 'text/html', '/host.js': 'text/javascript' }[u.pathname];
+    if (u.host !== 'host' || !f) return new Response('', { status: 404 });
+    return new Response(fs.readFileSync(path.join(__dirname, '..', 'plugin-host', path.basename(u.pathname))), { headers: { 'Content-Type': f + '; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; script-src libreplugin: blob:; worker-src blob:; sandbox allow-scripts", 'X-Content-Type-Options': 'nosniff' } });
+  });
   const root = path.resolve(DATA) + path.sep;
   protocol.handle('tgfile', async (req) => {
     const p = path.resolve(decodeURIComponent(new URL(req.url).pathname.slice(1)));
-    if (!p.startsWith(root)) return new Response('forbidden', { status: 403 });
+    if (!p.startsWith(root) && !previewed.has(p)) return new Response('forbidden', { status: 403 });
+    // просят часть файла (перемотка музыки, голосовых и видео) — отдаём именно её: без этого плеер всегда начинал сначала
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+    if (range && (range[1] || range[2])) {
+      const st = await fs.promises.stat(p).catch(() => null);
+      if (!st?.isFile()) return new Response('not found', { status: 404 });
+      const from = range[1] ? Number(range[1]) : Math.max(0, st.size - Number(range[2])), to = range[1] && range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
+      if (from > to) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${st.size}`, 'Access-Control-Allow-Origin': '*' } });
+      const type = { '.mp4': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.wav': 'audio/wav' }[path.extname(p).toLowerCase()];
+      return new Response(Readable.toWeb(fs.createReadStream(p, { start: from, end: to })), { status: 206, headers: { 'Content-Range': `bytes ${from}-${to}/${st.size}`, 'Content-Length': String(to - from + 1), 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', ...(type ? { 'Content-Type': type } : {}) } });
+    }
     const res = await net.fetch(pathToFileURL(p).toString(), { headers: req.headers });
     const headers = new Headers(res.headers);
     headers.set('Access-Control-Allow-Origin', '*');
@@ -1837,6 +1908,10 @@ if (!single) {
     }
   });
   app.whenReady().then(() => {
+    // камера, микрофон и прочие разрешения — только нашей странице; из устройств ей нужен один микрофон
+    const allow = (perm, url, media) => (pagePath(url) === INDEX_PATH ? perm !== 'media' || !media?.includes('video') : ['fullscreen', 'clipboard-sanitized-write', 'clipboard-read'].includes(perm) && /^file:/.test(url || ''));
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(allow(perm, d.requestingUrl, d.mediaTypes)));
+    session.defaultSession.setPermissionCheckHandler((wc, perm, origin, d) => allow(perm, d.requestingUrl || wc?.getURL(), d.mediaType ? [d.mediaType] : []));
     serveFiles();
     createWindow(); // клиент TDLib запускает окно через td:start
   });

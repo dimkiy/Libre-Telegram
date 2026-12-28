@@ -50,14 +50,18 @@ on('history-ready', ({ id, list }) => {
 // начинаем загрузку и отдаём файл, на который потом сошлётся сообщение; отменили окно — останавливаем
 export function startUploads(paths, typeOf, prepare) {
   const jobs = new Map();
-  if (!state.settings.fastUpload) return { get: async () => null, cancel() {} };
+  if (!state.settings.fastUpload) return { get: async () => null, cancel() {}, add() {}, drop() {} };
   let off = false;
   const stop = (f) => td({ _: 'cancelPreliminaryUploadFile', file_id: f.id }).catch(() => {});
-  for (const p of paths) {
+  const add = (list) => list.forEach((p) => {
+    if (jobs.has(p)) return;
     const kind = typeOf(p);
     jobs.set(p, { kind, job: Promise.resolve(prepare(p)).then((path) => td({ _: 'preliminaryUploadFile', file: { _: 'inputFileLocal', path }, file_type: { _: kind }, priority: 32 })).then((f) => { if (off) stop(f); return f; }).catch(() => null) });
-  }
+  });
+  add(paths);
   return {
+    add,
+    drop(p) { jobs.get(p)?.job.then((f) => f?.id && stop(f)); jobs.delete(p); },
     // готовый файл того же вида; если человек передумал («файлом» вместо фото), начатая загрузка не нужна
     async get(p, kind) {
       const j = jobs.get(p);

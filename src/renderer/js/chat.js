@@ -7,6 +7,9 @@ import { td, state, on, emit, download, senderName, senderId, preview, privateUs
 import { avatar, libreStatus, badges, customEmoji } from './chats.js';
 import { icon, setIcon } from './icons.js';
 import { player, trackFromMessage } from './player.js';
+import { voiceView } from './voice.js';
+import { hasSendHooks, beforeSend, menuItems, installFile } from './userplugins.js';
+import { startRecord, recording } from './record.js';
 import { addToPlaylist } from './music.js';
 import { stickerView, animatedEmojiView, animatedEmoji, reactionIcon } from './sticker.js';
 import { richMessage } from './rich.js';
@@ -17,6 +20,8 @@ import { cardIdOf, giftCardFor, stripCard, findGift, loadCatalog } from './gifts
 import { openWallpaperPicker, hasOwnWall } from './wallpaper.js';
 import { translate } from './translate.js';
 import { startUploads } from './preload.js';
+import { appear, carryOn, popIn, flySend, slideIn } from './motion.js';
+import { askSend, IMG, GIF, AUD, VID } from './sendbox.js';
 import { PANE, PANE_WIN } from './features.js';
 import { hasFocus } from './active.js';
 
@@ -82,7 +87,7 @@ export function initChat() {
     if (albumOf(message)) { rerenderAlbum(albumOf(message), n); return; }
     const el = renderMessage(message);
     nodes.set(message.id, el);
-    if (n) n.replaceWith(el); else if (!had) appendEl(el);
+    if (n) { carryOn(n, el); n.replaceWith(el); popIn(el.querySelector('.ticks')); } else if (!had) appendEl(el);
     markGroups();
   });
   on('updateMessageSendFailed', ({ message, error }) => {
@@ -93,6 +98,12 @@ export function initChat() {
   on('updateMessageContent', ({ chat_id, message_id, new_content }) => {
     const m = chat_id === chat?.id && msgs.get(message_id);
     if (m) { m.content = new_content; replaceMessage(m); }
+  });
+  on('updateMessageContentOpened', ({ chat_id, message_id }) => {
+    const m = chat_id === chat?.id && msgs.get(message_id);
+    if (!m || !('is_listened' in m.content)) return;
+    m.content.is_listened = true;
+    nodes.get(message_id)?.querySelector('.v-dot')?.remove();
   });
   on('updateMessageEdited', ({ chat_id, message_id, edit_date, reply_markup }) => {
     const m = chat_id === chat?.id && msgs.get(message_id);
@@ -113,6 +124,7 @@ export function initChat() {
     for (const id of message_ids) if (!msgs.get(id)?.libre_deleted) removeMessage(id);
   });
   on('updateChatReadOutbox', (u) => { if (u.chat_id === chat?.id) refreshTicks(); });
+  on('chat', (c) => { if (c.id === chat?.id) syncReadBtn(); });
   on('updateChatAction', (u) => {
     const m = typing.get(u.chat_id) || new Map();
     const sid = senderId(u.sender_id);
@@ -190,7 +202,7 @@ export function initChat() {
   });
   input.addEventListener('paste', onPaste);
   attachFormatting(input, { preview: $('fmt-preview') });
-  $('send-btn').addEventListener('click', sendText);
+  $('send-btn').addEventListener('click', () => (sendMode() === 'mic' ? recordVoice() : sendText()));
   $('attach-btn').addEventListener('click', attach);
   $('reply-close').addEventListener('click', () => { setReply(null); setEdit(null); });
   $('calc-chip').addEventListener('click', () => {
@@ -228,6 +240,36 @@ function applyTextSize() {
 function autosize(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 220) + 'px';
+  if (el.id === 'composer-input') syncSend();
+}
+
+// поле пустое — на месте «Отправить» микрофон, как в Telegram
+const sendMode = () => (!$('composer-input').value.trim() && !editing && chat && chat.permissions?.can_send_voice_notes !== false ? 'mic' : 'send');
+function syncSend() {
+  const b = $('send-btn'), mode = sendMode();
+  if (b.dataset.mode === mode) return;
+  const first = !b.dataset.mode;
+  b.dataset.mode = mode;
+  b.title = mode === 'mic' ? 'Записать голосовое' : 'Отправить (Enter)';
+  setIcon(b, mode);
+  if (!first) popIn(b.querySelector('svg'));
+}
+function recordVoice() {
+  if (!chat || recording()) return;
+  const target = chat, topicId = topicField(), reply = replyTo;
+  startRecord({
+    chatId: target.id, chatName: target.title, topicId,
+    send: async (v) => {
+      if (chat?.id === target.id) setReply(null);
+      try {
+        await td({
+          _: 'sendMessage', chat_id: target.id, topic_id: topicId, reply_to: reply ? { _: 'inputMessageReplyToMessage', message_id: reply.id } : null,
+          input_message_content: { _: 'inputMessageVoiceNote', voice_note: { _: 'inputVoiceNote', voice_note: local(v.path), duration: v.duration, waveform: v.waveform }, caption: null, self_destruct_type: null },
+        });
+        if (chat?.id === target.id && !atLatest) toBottom();
+      } catch (e) { toast('Голосовое не отправлено: ' + e.message, 'bad'); }
+    },
+  });
 }
 
 // Номер показанной переписки: ответы на запросы, начатые в прошлом чате, не должны мешать новому.
@@ -325,7 +367,7 @@ async function openChat(id, t = null) {
   const unreadCount = topic ? topic.unread : chat.unread_count;
   if (unreadCount > 0 && lastRead) await loadAround(lastRead, { divider: true });
   else await loadOlder(true);
-  if (seq === openSeq) $('messages').querySelector(':scope > .loader')?.remove();
+  if (seq === openSeq) { $('messages').querySelector(':scope > .loader')?.remove(); slideIn($('messages'), 0, 22); }
   if (canWrite && seq === openSeq) $('composer-input').focus();
   // пустой чат с ботом — кнопка «Запустить», как в Telegram
   if (seq === openSeq && isBotChat(chat) && !msgs.size && !chat.last_message) {
@@ -451,7 +493,6 @@ function drawHeader() {
   }
   const ls = uid ? libreStatus.get(uid)?.status : null;
   const lsText = ls ? ['', 'нет на месте', 'не беспокоить', ''][ls.s] + (ls.text ? (ls.s ? ' · ' : '') + ls.text : '') : '';
-  const unread = chat.unread_count > 0;
   if (topic) {
     clear(head).append(
       h('button', { class: 'icon-btn', title: 'Все ветки', onclick: () => openChat(chat.id, null) }, icon('back')),
@@ -460,6 +501,7 @@ function drawHeader() {
         h('div', { class: 'head-mid' },
           h('div', { class: 'head-title' }, h('span', { class: 'chat-name' }, topic.name)),
           h('div', { class: 'head-sub' + (acts?.size ? ' accent' : '') }, acts?.size ? sub : chat.title))),
+      readButton(),
       h('button', { class: 'icon-btn', title: 'Поиск по чату (Ctrl+F)', onclick: searchInChat }, icon('search')),
       h('button', { class: 'icon-btn', title: 'Ещё', onclick: headerMenu }, icon('more')));
     return;
@@ -478,10 +520,53 @@ function drawHeader() {
       toast('Невидимое чтение выключено — сообщения отмечаются прочитанными');
       readVisible();
     } }, icon('eye', 16), 'Невидимка') : null,
-    state.settings.invisibleRead && unread ? h('button', { class: 'btn small', title: 'Отметить прочитанным — собеседник увидит галочки', onclick: () => readVisible(true) }, 'Прочитать') : null,
+    readButton(),
     h('button', { class: 'icon-btn', title: 'Поиск по чату (Ctrl+F)', onclick: searchInChat }, icon('search')),
     h('button', { class: 'icon-btn', title: 'Ещё', onclick: headerMenu }, icon('more')),
     PANE && !PANE_WIN ? h('button', { class: 'icon-btn pane-close', title: 'Закрыть второй чат', onclick: closeCurrentChat }, icon('close')) : null].filter(Boolean));
+}
+
+// «Прочитать»: видна, пока в чате есть непрочитанное, а сам Libre его не отмечает («Невидимка»)
+let readBusy = false;
+function readButton() {
+  const b = h('button', { id: 'read-btn', class: 'btn small', title: 'Отметить прочитанным — собеседник увидит галочки', onclick: markRead });
+  queueMicrotask(syncReadBtn);
+  return b;
+}
+function syncReadBtn() {
+  const b = $('read-btn');
+  if (!b || !chat || readBusy) return;
+  const n = topic ? 0 : chat.unread_count || 0;
+  b.hidden = !state.settings.invisibleRead || !(n || chat.is_marked_as_unread || (topic && chat.unread_count));
+  b.classList.remove('done');
+  clear(b).append('Прочитать', n ? h('span', { class: 'rb-n' }, n > 99 ? '99+' : String(n)) : '');
+}
+async function markRead() {
+  if (!chat || readBusy) return;
+  const c = chat, b = $('read-btn'), last = topic ? 0 : c.last_message?.id || 0;
+  readBusy = true;
+  b.disabled = true;
+  clear(b).append(h('span', { class: 'spin' }), 'Отмечаю…');
+  try {
+    const ids = [...new Set([...sortedIds().filter((id) => { const m = msgs.get(id); return id > 0 && !m.libre_deleted && !m.sending_state; }).slice(-99), last])].filter(Boolean);
+    if (ids.length) await td({ _: 'viewMessages', chat_id: c.id, message_ids: ids, source: { _: topic ? 'messageSourceForumTopicHistory' : 'messageSourceChatHistory' }, force_read: true, libre_force: true });
+    if (c.is_marked_as_unread) await td({ _: 'toggleChatIsMarkedAsUnread', chat_id: c.id, is_marked_as_unread: false });
+    // ответ сервера приходит отдельно: счётчик обнулится через updateChatReadInbox
+    for (let i = 0; i < 30 && !topic && c.unread_count && chat === c; i++) await new Promise((ok) => setTimeout(ok, 100));
+    if (chat !== c) return;
+    if (!topic && c.unread_count) toast('Telegram пока не подтвердил прочтение. Проверьте связь и нажмите «Прочитать» ещё раз', 'bad');
+    else if (b.isConnected) {
+      b.classList.add('done');
+      clear(b).append(icon('checks', 18), 'Прочитано');
+      await new Promise((ok) => setTimeout(ok, 1100));
+    }
+  } catch (e) {
+    toast('Не удалось отметить прочитанным: ' + e.message, 'bad');
+  } finally {
+    readBusy = false;
+    if ($('read-btn')) $('read-btn').disabled = false;
+    syncReadBtn();
+  }
 }
 
 function headerMenu(e) {
@@ -727,7 +812,8 @@ function addMessage(m, live) {
     return;
   }
   const list = $('messages');
-  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 150;
+  const was = list.scrollTop;
+  const atBottom = list.scrollHeight - was - list.clientHeight < 150;
   const prev = msgs.get(sortedIds().at(-1));
   list.querySelector('.bot-start')?.remove();
   msgs.set(m.id, m);
@@ -744,7 +830,15 @@ function addMessage(m, live) {
     list.append(el);
   }
   markGroups();
-  if (atBottom || m.is_outgoing) { list.scrollTop = list.scrollHeight; trimTop(); }
+  if (atBottom || m.is_outgoing) {
+    list.scrollTop = list.scrollHeight;
+    const row = nodes.get(m.id);
+    if (live && row?.classList.contains('msg')) {
+      const c = m.content._, kind = row.querySelector('.bubble.bare') ? 'sticker' : ['messagePhoto', 'messageVideo', 'messageAnimation', 'messageVoiceNote', 'messageAudio', 'messageDocument'].includes(c) ? 'media' : 'text';
+      appear(row, { out: row.classList.contains('out'), kind, list, shift: list.scrollTop - was });
+    }
+    trimTop();
+  }
   else { missed++; updateFab(); }
   if (live && !m.is_outgoing && atBottom) readVisible();
 }
@@ -785,7 +879,9 @@ function replaceMessage(m) {
   if (album) return rerenderAlbum(album, old);
   const el = renderMessage(m);
   nodes.set(m.id, el);
+  carryOn(old, el);
   old.replaceWith(el);
+  if (old.querySelector('.ticks')?.innerHTML !== el.querySelector('.ticks')?.innerHTML) popIn(el.querySelector('.ticks'));
   markGroups();
 }
 
@@ -804,7 +900,10 @@ function removeMessage(id) {
 function refreshTicks() {
   for (const [id, el] of nodes) {
     const t = el.querySelector('.ticks');
-    if (t && !msgs.get(id)?.sending_state) setIcon(t, id <= chat.last_read_outbox_message_id ? 'checks' : 'check', 16);
+    if (!t || msgs.get(id)?.sending_state) continue;
+    const old = t.innerHTML;
+    setIcon(t, id <= chat.last_read_outbox_message_id ? 'checks' : 'check', 16);
+    if (old !== t.innerHTML && el.offsetTop + el.offsetHeight > $('messages').scrollTop) popIn(t);
   }
 }
 
@@ -922,6 +1021,7 @@ function renderMessage(m, album = null) {
     : !topic && chat.type._ === 'chatTypeSupergroup' ? (album || [m]).find((x) => x.interaction_info?.reply_info?.reply_count > 0) : null;
   if (withThread) body.append(commentsBar(withThread, !isChannel(chat)));
   const kb = m.reply_markup?._ === 'replyMarkupInlineKeyboard' ? inlineKeyboard(m) : null;
+  if (!mediaOnly && !album) { const mb = body.querySelector(':scope > div > .media:first-child'); if (mb) syncMediaWidth(mb, body); }
   const row = h('div', { class: 'msg' + (out ? ' out' : ' in') + (group ? ' grp' : ''), 'data-id': m.id, 'data-sender': String(sid), 'data-date': String(m.date) },
     group ? h('div', { class: 'msg-av', onclick: (e) => { e.stopPropagation(); if (m.sender_id._ === 'messageSenderUser') emit('user-info', sid); } }, avatarFor(m.sender_id)) : null,
     h('div', { class: 'msg-col' }, body, kb));
@@ -1049,7 +1149,7 @@ function content(m) {
     case 'messageVideoNote': return video(c.video_note, c.video_note.thumbnail, c.video_note.minithumbnail, false, true, m);
     case 'messageSticker': return sticker(c.sticker);
     case 'messageAudio': return h('div', {}, audioCard(m), caption(c));
-    case 'messageVoiceNote': return h('div', {}, voice(c.voice_note), caption(c));
+    case 'messageVoiceNote': return h('div', {}, voiceView(m), caption(c));
     case 'messageDocument': return h('div', {}, documentCard(c.document), caption(c));
     case 'messagePoll': return poll(c.poll, m);
     case 'messageContact': return h('div', { class: 'contact' }, avatar({ id: c.contact.user_id || 1, first_name: c.contact.first_name, last_name: c.contact.last_name }, 44),
@@ -1109,10 +1209,21 @@ function linkPreview(lp) {
 function mediaBox(w, ht, mini, round = false) {
   const max = round ? 240 : 380;
   const k = Math.min(1, max / Math.max(w || max, 1), (round ? 240 : 440) / Math.max(ht || max, 1));
-  const box = h('div', { class: 'media' + (round ? ' round' : ''), style: { width: Math.max(round ? 0 : 140, Math.round((w || max) * k)) + 'px', height: Math.round((ht || max * 0.6) * k) + 'px' } });
+  // очень узкие и низкие картинки не обрезаем: показываем целиком на размытой подложке (.fit)
+  const bw = Math.max(round ? 0 : 140, Math.round((w || max) * k)), bh = Math.max(round ? 0 : 60, Math.round((ht || max * 0.6) * k));
+  const box = h('div', { class: 'media' + (round ? ' round' : '') + (!round && w && ht && Math.abs(bw / bh - w / ht) > 0.05 * (w / ht) ? ' fit' : ''), style: { width: bw + 'px', height: bh + 'px' } });
   const src = minithumb(mini);
   if (src) box.style.backgroundImage = `url(${src})`;
   return box;
+}
+
+// пузырь с подписью не шире самой картинки: длинная подпись переносится, а справа не остаётся пустоты
+function syncMediaWidth(box, bubble = box.closest('.bubble.with-media:not(.album-bubble)')) {
+  if (!bubble?.classList.contains('with-media') || !box.style.width) return;
+  const w = parseFloat(box.style.width), hh = parseFloat(box.style.height), bw = Math.max(w, 230);
+  bubble.style.setProperty('--mw', bw + 'px');
+  bubble.style.setProperty('--mh', Math.min(440, Math.round(hh * bw / w)) + 'px');
+  if (hh * bw / w > 440) box.classList.add('fit');
 }
 
 const photoSizes = (p) => (p?.sizes || []).filter((s) => s.photo);
@@ -1124,7 +1235,11 @@ function photo(p, m) {
   const box = mediaBox(best.width, best.height, p.minithumbnail);
   box.dataset.mid = m.id;
   download(best.photo, 4).then((path) => {
-    if (path) box.append(h('img', { src: fileUrl(path), draggable: 'false' }));
+    if (!path) return;
+    const img = h('img', { src: fileUrl(path), draggable: 'false' });
+    // пока фото отправляется, Telegram не знает его размеров — берём их у самой картинки
+    if (!best.width || !best.height) img.addEventListener('load', () => { const real = mediaBox(img.naturalWidth, img.naturalHeight, null); if (box.style.width) { box.style.width = real.style.width; box.style.height = real.style.height; box.classList.toggle('fit', real.classList.contains('fit')); syncMediaWidth(box); } }, { once: true });
+    box.append(img);
   });
   return box;
 }
@@ -1204,79 +1319,26 @@ function audioCard(m) {
     h('button', { class: 'icon-btn', title: 'В плейлист', onclick: (e) => { e.stopPropagation(); addToPlaylist(t); } }, icon('add', 20)));
 }
 
-function voice(v) {
-  const box = h('div', { class: 'voice' });
-  const btn = h('button', { class: 'round-btn' }, icon('play'));
-  const bars = h('div', { class: 'wave' }, waveform(v.waveform).map((x) => h('i', { style: { height: 4 + x * 0.7 + 'px' } })));
-  const len = h('span', { class: 'muted' }, duration(v.duration));
-  let audio = null;
-  bars.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!audio) return;
-    const r = bars.getBoundingClientRect();
-    audio.currentTime = ((e.clientX - r.left) / r.width) * (audio.duration || v.duration);
-  });
-  btn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (!audio) {
-      const p = await download(v.voice, 32);
-      if (!p) return;
-      audio = new Audio(fileUrl(p));
-      audio.addEventListener('timeupdate', () => {
-        len.textContent = duration(audio.currentTime) + ' / ' + duration(v.duration);
-        const k = audio.currentTime / (audio.duration || v.duration || 1);
-        [...bars.children].forEach((b, i, all) => b.classList.toggle('on', i / all.length < k));
-      });
-      audio.addEventListener('ended', () => setIcon(btn, 'play'));
-      audio.addEventListener('pause', () => setIcon(btn, 'play'));
-      audio.addEventListener('play', () => setIcon(btn, 'pause'));
-    }
-    if (audio.paused) {
-      if (player.playing) player.toggle();
-      audio.play();
-    } else audio.pause();
-  });
-  box.append(btn, bars, len);
-  return box;
-}
-
-function waveform(b64) {
-  // 5-битная волна Telegram -> 0..31
-  try {
-    const bytes = Uint8Array.from(atob(b64 || ''), (ch) => ch.charCodeAt(0));
-    const n = Math.floor((bytes.length * 8) / 5);
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const bit = i * 5;
-      const byte = bit >> 3;
-      out.push(((bytes[byte] | ((bytes[byte + 1] || 0) << 8)) >> (bit & 7)) & 31);
-    }
-    if (!out.length) return new Array(30).fill(8);
-    const step = Math.max(1, Math.floor(out.length / 40));
-    return out.filter((_, i) => i % step === 0).slice(0, 40);
-  } catch {
-    return new Array(30).fill(8);
-  }
-}
-
 const isPdf = (d) => /\.pdf$/i.test(d.file_name || '') || d.mime_type === 'application/pdf';
 
 function documentCard(d) {
-  const label = () => size(d.document.size) + (d.document.local?.is_downloading_completed ? ' · открыть' : '');
+  const plug = /\.(libre|plugin)\.js$|\.libretheme$/i.test(d.file_name || '') && d.document.size <= 512 * 1024;
+  const label = () => size(d.document.size) + (d.document.local?.is_downloading_completed && !plug ? ' · открыть' : plug ? ' · установить в Libre' : '');
   const status = h('div', { class: 'muted' }, label());
   const ext = (d.file_name?.includes('.') ? d.file_name.split('.').pop() : 'file').slice(0, 4).toUpperCase();
   const thumb = h('div', { class: 'doc-ic' + (isPdf(d) ? ' pdf' : '') }, ext);
   if (d.thumbnail?.file && !/Mpeg4|Tgs|Webm/.test(d.thumbnail.format?._ || '')) {
     download(d.thumbnail.file, 2).then((p) => { if (p) { thumb.style.backgroundImage = `url("${fileUrl(p)}")`; thumb.classList.add('has-thumb'); thumb.textContent = ''; } });
   }
-  const card = h('div', { class: 'doc', title: isPdf(d) ? 'Открыть PDF' : 'Открыть файл' }, thumb, h('div', { class: 'doc-info' }, h('div', { class: 'a-title' }, d.file_name || 'Файл'), status));
+  const card = h('div', { class: 'doc', title: plug ? 'Установить в Libre' : isPdf(d) ? 'Открыть PDF' : 'Открыть файл' }, thumb, h('div', { class: 'doc-info' }, h('div', { class: 'a-title' }, d.file_name || 'Файл'), status));
   card.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (document.body.classList.contains('selecting')) return;
     status.textContent = 'Загрузка…';
     const p = await download(d.document, 24);
     if (!p) { status.textContent = 'Не удалось загрузить'; return; }
-    status.textContent = size(d.document.size) + ' · открыть';
+    status.textContent = size(d.document.size) + (plug ? ' · установить в Libre' : ' · открыть');
+    if (plug) { try { await installFile(await window.libre.plugins.read(p)); } catch (er) { toast(er.message, 'bad'); } return; }
     if (isPdf(d)) window.libre.openPdf(p, d.file_name).catch((er) => toast(er.message, 'bad'));
     else window.libre.openFile(p).catch(() => window.libre.showFile(p));
   });
@@ -1675,6 +1737,7 @@ async function onContext(e) {
     hasMedia ? { label: 'Сохранить как…', icon: 'download', action: () => saveMedia(m) } : null,
     m.edit_date ? { label: 'История правок', icon: 'history', action: () => showHistory(m) } : null,
     c._ === 'messagePoll' && c.poll.options.some((o) => o.is_chosen) && !c.poll.is_closed && c.poll.type?._ !== 'pollTypeQuiz' ? { label: 'Отменить голос', icon: 'close', action: () => td({ _: 'setPollAnswer', chat_id: m.chat_id, message_id: m.id, option_ids: [] }).catch((er) => toast(er.message, 'bad')) } : null,
+    ...(m.libre_deleted ? [] : menuItems(m)),
     t ? { label: 'Играть следующим', icon: 'queue', action: () => player.enqueue(t, true) } : null,
     t ? { label: 'Добавить в плейлист', icon: 'music', action: () => addToPlaylist(t) } : null,
     live || m.libre_deleted ? { label: 'Выбрать', icon: 'select', action: () => toggleSelect(groupIds) } : null,
@@ -1839,10 +1902,20 @@ export async function sendFromPanel(content, inline = null) {
   }
 }
 
+let hooking = false;
 async function sendText() {
   const input = $('composer-input');
   let text = input.value.trim();
   if (!text || !chat) return;
+  if (!editing && hasSendHooks()) {
+    if (hooking) return; // повторный Enter, пока плагин думает
+    hooking = true;
+    const from = chat, raw = input.value;
+    const out = await beforeSend(text, chat.id).catch(() => text);
+    hooking = false;
+    if (out === null || !out.trim() || chat !== from || input.value !== raw) return;
+    text = out.trim();
+  }
   if (state.settings.cleanLinks !== false) text = cleanLinks(text);
   const formattedText = applyMentions(parseMarkup(text));
   if (!formattedText.text.trim()) return;
@@ -1850,6 +1923,7 @@ async function sendText() {
   const topicId = topicField();
   const edit = editing;
   const reply = replyTo;
+  flySend($('send-btn'));
   input.value = '';
   input.__fmtPreview?.();
   autosize(input);
@@ -1960,28 +2034,18 @@ async function onPaste(e) {
 
 // TDLib 1.8.71: файл внутри обёрток inputPhoto / inputVideo / inputDocument…
 const local = (path) => ({ _: 'inputFileLocal', path });
-const IMG = /\.(jpe?g|png|webp)$/i;
-const GIF = /\.gif$/i;
-const AUD = /\.(mp3|m4a|flac|ogg|opus|wav|aac)$/i;
-const VID = /\.(mp4|mov|webm|mkv)$/i;
 
 const fileType = (p, asFile = false) => (IMG.test(p) && !asFile ? 'fileTypePhoto' : GIF.test(p) ? 'fileTypeAnimation' : AUD.test(p) ? 'fileTypeAudio' : VID.test(p) ? 'fileTypeVideo' : 'fileTypeDocument');
 
 async function sendFiles(paths) {
   if (!chat) return;
-  const up = startUploads(paths, fileType, (p) => (IMG.test(p) && state.settings.stripExif ? stripExif(p) : p));
-  const media = paths.filter((p) => IMG.test(p) || VID.test(p));
-  const ok = await modal({
-    title: `Отправить ${paths.length} ${plural(paths.length, 'файл', 'файла', 'файлов')}?`,
-    text: paths.map((p) => p.split(/[\\/]/).pop()).join(', ') + (state.settings.stripExif && paths.some((p) => IMG.test(p)) ? '\n\nГеоданные и EXIF будут удалены из фото.' : ''),
-    fields: [
-      { name: 'caption', label: 'Подпись', value: $('composer-input').value },
-      media.length > 1 ? { name: 'album', label: 'Одним альбомом', type: 'checkbox', value: true } : null,
-      paths.some((p) => IMG.test(p)) ? { name: 'asFile', label: 'Без сжатия (файлом)', type: 'checkbox', value: false } : null,
-    ].filter(Boolean),
-    ok: 'Отправить',
-  });
+  const target = chat;
+  const up = startUploads([], fileType, (p) => (IMG.test(p) && state.settings.stripExif ? stripExif(p) : p));
+  const ok = await askSend(paths, { caption: $('composer-input').value, onAdd: up.add, onDrop: up.drop });
   if (!ok) { up.cancel(); return; }
+  if (chat !== target) { up.cancel(); toast('Чат уже другой — файлы не отправлены', 'bad'); return; }
+  paths = ok.paths;
+  const media = paths.filter((p) => IMG.test(p) || VID.test(p));
   $('composer-input').value = '';
   $('composer-input').__fmtPreview?.();
   autosize($('composer-input'));
@@ -1992,15 +2056,16 @@ async function sendFiles(paths) {
   const cap = capText ? parseMarkup(capText) : null;
   const build = async (p, withCap) => {
     const c2 = withCap ? cap : null;
+    const { width = 0, height = 0, duration: sec = 0 } = ok.dims.get(p) || {};
     const ready = await up.get(p, fileType(p, ok.asFile));
     const local = (path) => ready || { _: 'inputFileLocal', path };
     if (IMG.test(p) && !ok.asFile) {
       const file = !ready && state.settings.stripExif ? await stripExif(p) : p;
-      return { _: 'inputMessagePhoto', photo: { _: 'inputPhoto', photo: local(file) }, caption: c2 };
+      return { _: 'inputMessagePhoto', photo: { _: 'inputPhoto', photo: local(file), width, height }, caption: c2 };
     }
-    if (GIF.test(p)) return { _: 'inputMessageAnimation', animation: { _: 'inputAnimation', animation: local(p) }, caption: c2 };
+    if (GIF.test(p)) return { _: 'inputMessageAnimation', animation: { _: 'inputAnimation', animation: local(p), width, height }, caption: c2 };
     if (AUD.test(p)) return { _: 'inputMessageAudio', audio: { _: 'inputAudio', audio: local(p) }, caption: c2 };
-    if (VID.test(p)) return { _: 'inputMessageVideo', video: { _: 'inputVideo', video: local(p), supports_streaming: true }, caption: c2 };
+    if (VID.test(p)) return { _: 'inputMessageVideo', video: { _: 'inputVideo', video: local(p), width, height, duration: sec, supports_streaming: true }, caption: c2 };
     return { _: 'inputMessageDocument', document: { _: 'inputDocument', document: local(p) }, caption: c2 };
   };
   try {
@@ -2020,10 +2085,22 @@ async function sendFiles(paths) {
   }
 }
 
-// Удаление геоданных (PrizmaExif): фото перекодируется в основном процессе без метаданных.
+// Удаление геоданных (PrizmaExif): фото перекодируется без метаданных.
 async function stripExif(p) {
   try {
-    return await window.libre.stripExif(p);
+    // рисуем заново в окне: так учитывается поворот из EXIF, иначе снимки с телефона уходили бы на боку
+    const [info] = await window.libre.previewFiles([p]);
+    const bmp = info?.show ? await createImageBitmap(await (await fetch(fileUrl(p))).blob()).catch(() => null) : null;
+    if (!bmp) return await window.libre.stripExif(p);
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)); // больше Telegram в фото не хранит
+    const c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return await window.libre.tempFile(new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })).arrayBuffer()), 'jpg');
   } catch {
     return p;
   }

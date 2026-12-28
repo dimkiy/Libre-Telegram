@@ -3,7 +3,8 @@
 import { h, clear, fileUrl, toast } from './util.js';
 import { onActive } from './active.js';
 import { state, on, setSetting } from './state.js';
-import { STYLES, mountLive, unmount, thumb } from './livewall.js';
+import { STYLES, GRADIENT, mountLive, unmount, thumb, preview as livePreview, whyStill, snapshot } from './livewall.js';
+import { moving as animated } from './motion.js';
 import { glassOn, EMBEDDED } from './features.js';
 
 // живые градиенты Android-версии (PALETTES / PALETTE_NAMES)
@@ -42,12 +43,11 @@ export function paint(el, w) {
   el.style.background = '';
   el.style.filter = '';
   el.style.removeProperty('--wp-dim');
-  if (el === layer && w.type !== 'style') unmount();
-  if (w.type === 'style') {
-    if (el === layer) mountLive(el, w); else el.append(thumb(w.style, w.tint, 580, 240));
-  } else if (w.type === 'live') {
-    const p = PALETTES[Math.max(0, Math.min(PALETTES.length - 1, w.palette | 0))];
-    el.append(h('div', { class: 'wp-live' + (w.motion === false ? ' still' : ''), style: { '--c1': p[0], '--c2': p[1], '--c3': p[2], '--c4': p[3] } }));
+  const moving = w.type === 'style' || w.type === 'live';
+  if (el === layer && !moving) unmount();
+  if (moving) {
+    const live = w.type === 'style' ? w : { ...w, style: GRADIENT, tint: '#ffffff', colors: PALETTES[Math.max(0, Math.min(PALETTES.length - 1, w.palette | 0))] };
+    if (el === layer) mountLive(el, live); else livePreview(el, live);
   } else if (w.type === 'color') {
     el.style.background = w.color;
   } else if (w.type === 'gradient') {
@@ -61,12 +61,26 @@ export function paint(el, w) {
   return el;
 }
 
+// прежние обои остаются сверху и растворяются — новые проступают из-под них
+function crossfade(w) {
+  layer.querySelector('.wp-ghost')?.remove();
+  const old = snapshot(), kids = [...layer.children].filter((x) => x.tagName !== 'CANVAS');
+  const ghost = h('div', { class: 'wp-ghost', style: { background: layer.style.background } });
+  paint(layer, w);
+  if (old) ghost.append(old);
+  ghost.append(...kids);
+  layer.append(ghost);
+  ghost.querySelectorAll('video').forEach((v) => v.pause());
+  ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => ghost.remove();
+}
+
 function apply() {
   if (!layer) return;
   let w = wallFor(currentChat);
   const glass = glassOn();
   // «Стекло»: обои лежат под всем окном; стандартного узора там нет — вместо него первый живой стиль
   const home = glass ? document.body : document.querySelector('.messages-wrap');
+  const same = layer.parentNode === home && !!layer.dataset.key;
   if (layer.parentNode !== home) { home.prepend(layer); delete layer.dataset.key; }
   if (glass && w.type === 'default') w = { ...w, type: 'style', style: 0 };
   // светлые картинки притемняем, иначе текст на полупрозрачных панелях не прочитать
@@ -74,7 +88,7 @@ function apply() {
   if (EMBEDDED && glass) { layer.remove(); return; }
   if (layer.dataset.key === JSON.stringify(w)) return;
   layer.dataset.key = JSON.stringify(w);
-  paint(layer, w);
+  if (same && animated() && w.type !== 'default') crossfade(w); else paint(layer, w);
   document.body.classList.toggle('has-wallpaper', w.type !== 'default');
 }
 
@@ -144,7 +158,7 @@ export async function openWallpaperPicker(chatId = 0) {
     if (w.type === 'style') {
       controls.append(h('div', { class: 'wp-styles' }, STYLES.map((name, i) => h('button', { class: 'wp-style' + ((w.style | 0) === i ? ' on' : ''), title: name, onclick: () => { w.style = i; draw(); } }, thumb(i, w.tint, 180, 100), h('span', {}, name)))),
         colorField('Оттенок', w.tint, (v) => { w.tint = v; paint(preview, w); }),
-        toggleRow('Движение', w.motion !== false, (v) => { w.motion = v; }));
+        toggleRow('Движение', w.motion !== false, (v) => { w.motion = v; draw(); }));
     }
     if (w.type === 'live') {
       controls.append(h('div', { class: 'wp-palettes' }, PALETTES.map((p, i) => h('button', { class: 'wp-pal' + ((w.palette | 0) === i ? ' on' : ''), title: PALETTE_NAMES[i],
@@ -161,6 +175,7 @@ export async function openWallpaperPicker(chatId = 0) {
         h('p', { class: 'muted small' }, 'Подойдёт своё видео (mp4, webm, mov), GIF или картинка. Видео стоит на паузе, пока окно неактивно.'),
         rangeRow('Размытие', w.blur | 0, 0, 20, (v) => { w.blur = v; paint(preview, w); }));
     }
+    controls.append(stillNote(w, draw) || '');
     if (w.type !== 'default') controls.append(rangeRow('Затемнение', w.dim | 0, 0, 80, (v) => { w.dim = v; paint(preview, w); }));
   };
   back.append(h('div', { class: 'modal wp-modal' },
@@ -176,6 +191,18 @@ export async function openWallpaperPicker(chatId = 0) {
       } }, 'Применить'))));
   document.body.append(back);
   draw();
+}
+
+// обои выбраны, а двигаться не будут — говорим почему и предлагаем исправить тут же
+function stillNote(w, redraw) {
+  const why = whyStill(w);
+  if (!why || why === 'motion') return null;
+  const fix = {
+    perf: ['Обои будут стоять: в «Оптимизации» выбран профиль «Турбо».', 'Включить «Баланс»', () => setSetting('perf', 'balance')],
+  }[why] || (state.settings.gpu === false
+    ? ['Обои будут стоять: выключено «Аппаратное ускорение».', 'Включить и перезапустить', async () => { await setSetting('gpu', true); window.libre.relaunch(); }]
+    : ['Обои будут стоять: Windows не отдаёт Libre видеокарту. Помогает обновление драйвера видеокарты.']);
+  return h('div', { class: 'wp-still' }, h('span', {}, fix[0]), fix[1] ? h('button', { class: 'btn small primary', onclick: async () => { await fix[2](); redraw(); } }, fix[1]) : null);
 }
 
 export function rangeRow(label, value, min, max, onInput) {

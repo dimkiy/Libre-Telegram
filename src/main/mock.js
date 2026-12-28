@@ -272,11 +272,24 @@ function createMock(sendUpdate) {
         case 'downloadFile': return file(req.file_id);
         case 'sendMessage': {
           const ic = req.input_message_content;
-          const m = msg(req.chat_id, nextId++, ic._ === 'inputMessageSticker' ? { _: 'messageSticker', sticker: mockSticker(1), is_premium: false } : ic._ === 'inputMessageAnimation' ? { _: 'messageAnimation', animation: mockGif(1), caption: ft(''), show_caption_above_media: false, has_spoiler: false, is_animated: true } : ic._ === 'inputMessageText' ? { _: 'messageText', text: ic.text } : { _: 'messageText', text: ft('[файл]') }, { out: true, more: req.topic_id ? { topic_id: req.topic_id } : {} });
+          const m = msg(req.chat_id, nextId++, ic._ === 'inputMessageVoiceNote' ? { _: 'messageVoiceNote', is_listened: false, caption: ft(''), voice_note: { _: 'voiceNote', duration: ic.voice_note.duration, waveform: ic.voice_note.waveform, mime_type: 'audio/ogg', speech_recognition_result: null, voice: { ...file(700 + nextId), local: { path: ic.voice_note.voice_note.path, is_downloading_completed: true } } } } : ic._ === 'inputMessageSticker' ? { _: 'messageSticker', sticker: mockSticker(1), is_premium: false } : ic._ === 'inputMessageAnimation' ? { _: 'messageAnimation', animation: mockGif(1), caption: ft(''), show_caption_above_media: false, has_spoiler: false, is_animated: true } : ic._ === 'inputMessageText' ? { _: 'messageText', text: ic.text } : { _: 'messageText', text: ft('[файл]') }, { out: true, more: req.topic_id ? { topic_id: req.topic_id } : {} });
           m.date = Math.floor(Date.now() / 1000); if (req.topic_id) m.topic_id = req.topic_id;
           (history[req.chat_id] ||= []).push(m);
           emit({ _: 'updateNewMessage', message: m });
           return m;
+        }
+        case 'mockPush': (history[req.message.chat_id] ||= []).push(req.message); emit({ _: 'updateNewMessage', message: req.message }); return { _: 'ok' };
+        case 'openMessageContent': setTimeout(() => emit({ _: 'updateMessageContentOpened', chat_id: req.chat_id, message_id: req.message_id }), 60); return { _: 'ok' };
+        case 'recognizeSpeech': {
+          const m = (history[req.chat_id] || []).find((x) => x.id === req.message_id), say = (r) => { m.content = { ...m.content, voice_note: { ...m.content.voice_note, speech_recognition_result: r } }; emit({ _: 'updateMessageContent', chat_id: req.chat_id, message_id: req.message_id, new_content: m.content }); };
+          setTimeout(() => say({ _: 'speechRecognitionResultPending', partial_text: 'Привет, это' }), 200);
+          setTimeout(() => say({ _: 'speechRecognitionResultText', text: 'Привет, это проверка голосового сообщения' }), 900);
+          return { _: 'ok' };
+        }
+        case 'viewMessages': {
+          const c = chats.find((x) => x.id === req.chat_id);
+          if (c && req.message_ids.includes((history[c.id] || []).at(-1)?.id)) { c.unread_count = 0; setTimeout(() => emit({ _: 'updateChatReadInbox', chat_id: c.id, last_read_inbox_message_id: req.message_ids.at(-1), unread_count: 0 }), 150); }
+          return { _: 'ok' };
         }
         case 'deleteMessages':
           emit({ _: 'updateDeleteMessages', chat_id: req.chat_id, message_ids: req.message_ids, is_permanent: true, from_cache: false });

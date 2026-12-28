@@ -107,11 +107,16 @@ body.has-island #view-chats #messages { padding-bottom: 10px; }
 .isl-qt i { font-style: normal; }
 
 /* ---------- текст песни позади сообщений ---------- */
-#chat-lyrics { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; justify-content: center; gap: .35em; padding: 0 7%; pointer-events: none; overflow: hidden; font-size: clamp(22px, 3.4vw, 44px); font-weight: 800; line-height: 1.15; color: var(--ab-title); }
-#chat-lyrics[hidden] { display: none; }
-#chat-lyrics p { margin: 0; opacity: .16; }
-#chat-lyrics p.past { opacity: .1; }
-#chat-lyrics p.on { opacity: .62; }
+#chat-lyrics { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; justify-content: center; gap: .35em; padding: 0 7%; pointer-events: none; overflow: hidden; font-size: clamp(22px, 3.4vw, 44px); font-weight: 800; line-height: 1.15; color: var(--ab-title); opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+#chat-lyrics.show { opacity: 1; visibility: visible; transition: opacity .35s; }
+#chat-lyrics.show.gap { opacity: 0; }
+#chat-lyrics p { margin: 0; opacity: .1; animation: ly-up .45s cubic-bezier(.2, .8, .2, 1); }
+#chat-lyrics p.past { opacity: .06; }
+#chat-lyrics p.on { opacity: .42; }
+@keyframes ly-up { from { transform: translateY(.9em); } }
+/* пока за перепиской идут слова, сообщения почти непрозрачны: буквы не ложатся на буквы */
+body.glass.has-lyrics #app { --glass-fill: rgba(20, 20, 24, .95); --out: rgb(76, 80, 88); }
+body.glass.has-lyrics.own-out #app { --out: var(--out-user); }
 
 /* ---------- два чата рядом ---------- */
 @media (min-width: 1000px) {
@@ -126,7 +131,8 @@ body.split-drag iframe { pointer-events: none; }
 body.split-drag { cursor: col-resize; user-select: none; }
 #split-zone { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 30; display: grid; place-items: center; background: color-mix(in srgb, var(--libre) 14%, transparent); border: 2px dashed var(--libre); border-radius: 18px; }
 #split-zone.on { background: color-mix(in srgb, var(--libre) 34%, transparent); }
-#split-zone span { padding: 8px 16px; border-radius: 16px; background: #1b1b20; color: #fff; font-weight: 600; pointer-events: none; }
+#split-zone { pointer-events: none; animation: fade .15s; }
+#split-zone span { display: flex; align-items: center; gap: 8px; max-width: 86%; padding: 10px 16px; border-radius: 18px; background: #1b1b20; color: #fff; font-weight: 600; }
 /* страница-чат: только переписка */
 body.pane #sidebar { display: none; }
 body.pane #app { grid-template-columns: minmax(0, 1fr); }
